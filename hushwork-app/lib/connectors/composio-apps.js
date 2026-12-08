@@ -20,6 +20,9 @@
 //   noLookup  (optional) true when the app has no read-only tool that works with nothing typed (then `tool` is null): the app only holds the sign-in for its actions.
 //             It is never offered as a lookup (not in "Look in another app", not to the AI plan writer, and not tried by Test all my connections).
 //   watchOnly (optional) true for a tool only a watched Start step uses (lib/app-events.js): never offered as a lookup anywhere.
+//   devTools  (optional) more Composio tools of this app used ONLY by the developer panel (/app/dev, lib/dev/github.js), never by a workflow step or the AI
+//             plan writer. They are allowed on the app's sign-in like its lookup, so a person who connected the app before they were added presses Disconnect
+//             and Connect once more. The ones that write (a review comment, a draft release) run only when the person presses Post in the panel.
 //   unavailable  (optional) a plain sentence saying why this app cannot be connected yet. Such an app shows that sentence instead of a Connect
 //             button, and the server refuses to start its sign-in. Checked against Composio's toolkit pages on 2026-10-23.
 export const COMPOSIO_APPS = [
@@ -34,7 +37,8 @@ export const COMPOSIO_APPS = [
   { id: "hubspot", name: "HubSpot", toolkit: "hubspot", tool: "HUBSPOT_LIST_DEALS", what: "your deals", about: "Reads your HubSpot deals." },
   { id: "jira", name: "Jira", toolkit: "jira", tool: "JIRA_GET_ALL_PROJECTS", what: "your projects", about: "Lists your Jira projects." },
   // Code and shipping
-  { id: "github", name: "GitHub", toolkit: "github", tool: "GITHUB_LIST_NOTIFICATIONS_FOR_THE_AUTHENTICATED_USER", what: "your latest notifications (review requests, mentions, issues)", about: "Reads your GitHub notifications, and creates an issue when you approve it." },
+  { id: "github", name: "GitHub", toolkit: "github", tool: "GITHUB_LIST_NOTIFICATIONS_FOR_THE_AUTHENTICATED_USER", what: "your latest notifications (review requests, mentions, issues)", about: "Reads your GitHub notifications, and creates an issue when you approve it.",
+    devTools: ["GITHUB_LIST_PULL_REQUESTS", "GITHUB_GET_A_PULL_REQUEST", "GITHUB_LIST_PULL_REQUESTS_FILES", "GITHUB_CREATE_A_REVIEW_FOR_A_PULL_REQUEST", "GITHUB_CREATE_A_RELEASE"] },
   { id: "vercel", name: "Vercel", toolkit: "vercel", tool: "VERCEL_LIST_PROJECTS", what: "your projects", about: "Lists your Vercel projects.", unavailable: "Composio cannot lend its sign-in for Vercel, so it needs a Vercel access token set up by hand. Not available yet." },
   { id: "sentry", name: "Sentry", toolkit: "sentry", tool: "SENTRY_LIST_ORGANIZATIONS", what: "your organizations", about: "Lists your Sentry organizations." },
   { id: "cloudflare", name: "Cloudflare", toolkit: "cloudflare", tool: "CLOUDFLARE_LIST_ACCOUNTS", what: "your accounts", about: "Lists your Cloudflare accounts.", unavailable: "Cloudflare only works with an API key, and Hushwork never collects keys. Not available yet." },

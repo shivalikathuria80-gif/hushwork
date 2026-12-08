@@ -108,7 +108,7 @@ async function call(key, method, path, { query, body, fetchImpl = fetch, notFoun
 // (An app's second lookups, `lookupOf`, share its sign-in, so the sign-in allows all of the toolkit's lookups.)
 // (An action that needs two calls also allows its second tool; an app with no lookup, `noLookup`, allows only its actions; a lookup that also reads each
 // conversation it finds, `threadTool`, allows that read too.)
-export const allowedTools = (app) => [...new Set(COMPOSIO_APPS.filter((one) => one.toolkit === app.toolkit).flatMap((one) => [one.tool, one.threadTool, ...actionsForApp(one.id).flatMap((action) => [action.tool, action.then?.tool])]).filter(Boolean))];
+export const allowedTools = (app) => [...new Set(COMPOSIO_APPS.filter((one) => one.toolkit === app.toolkit).flatMap((one) => [one.tool, one.threadTool, ...(one.devTools ?? []), ...actionsForApp(one.id).flatMap((action) => [action.tool, action.then?.tool])]).filter(Boolean))];
 const sameTools = (list, wanted) => Array.isArray(list) && list.length === wanted.length && wanted.every((tool) => list.includes(tool));
 
 // The sign-in blueprint ("auth config") for an app, limited to its allowed tools. Found if it already exists, made if not.
@@ -180,7 +180,7 @@ export async function runReadTool({ key, userId, app, fetchImpl }) {
 // ---- Slack: the latest messages of ONE channel -------------------------------------------------------------------------------------------------------------------
 // Composio answers differently shaped JSON for different tools, so what we need is FOUND by looking through the answer for the right kind of object (a channel
 // has a plain id and a name; a message has text and a time or a user) instead of trusting one exact shape.
-const walkAnswer = (value, visit, depth = 0) => {
+export const walkAnswer = (value, visit, depth = 0) => {
   if (depth > 7 || value === null || typeof value !== "object") return;
   if (Array.isArray(value)) { for (const one of value.slice(0, 1000)) walkAnswer(one, visit, depth + 1); return; }
   visit(value);
@@ -499,4 +499,27 @@ export async function runNewEvents({ key, userId, app, sinceMs, fetchImpl }) {
   const found = await executeTool({ key, userId, tool: app.tool, args, fetchImpl });
   if (!found.ok) return { ...found, error: found.error === COMPOSIO_FAILED.notConnected || /not allowed|restrict/i.test(found.said ?? "") ? `${COMPOSIO_FAILED.notConnected} If Google Calendar (events) was connected before new events could start workflows, press Disconnect for it and Connect once more.` : found.error };
   return { ok: true, events: calendarEvents(found.data) };
+}
+
+// ---- The developer panel (/app/dev): one tool from an app's `devTools`, with named inputs ---------------------------------------------------------------------------
+// `wants` is a list of { as: [input names to try, in order], value, optional? }. Composio is asked first which inputs the tool really takes; each value goes to
+// the first name the tool has. If a wanted value has no home, or the tool insists on an input we do not fill, NOTHING is run. Only tools listed in an app's
+// devTools can be run this way. Returns { ok: true, data } or { ok: false, error, said }.
+export async function runDevTool({ key, userId, tool, wants = [], fetchImpl }) {
+  if (!COMPOSIO_APPS.some((app) => app.devTools?.includes(tool))) return { ok: false, error: COMPOSIO_FAILED.cannotFill };
+  const described = await call(key, "GET", `/tools/${tool}`, { fetchImpl, notFound: COMPOSIO_FAILED.cannotFill });
+  if (described.error) return { ok: false, error: described.error, said: described.said };
+  const inputs = readToolInputs(described.body);
+  const args = {};
+  for (const want of wants) {
+    if (want.value === undefined || want.value === null || want.value === "") continue;
+    const name = want.as.find((candidate) => inputs.names.has(candidate));
+    if (!name) {
+      if (want.optional) continue;
+      return { ok: false, error: COMPOSIO_FAILED.cannotFill };
+    }
+    args[name] = want.value;
+  }
+  if ([...inputs.required].some((name) => name !== "user_id" && !(name in args))) return { ok: false, error: COMPOSIO_FAILED.cannotFill };
+  return executeTool({ key, userId, tool, args, fetchImpl });
 }

@@ -28,6 +28,7 @@ export async function createApiToken(input) {
     return { error: NO_TABLE.has(error.code) ? TOKEN_SETUP : "Could not make a token. Try again." };
   }
   revalidatePath("/app/settings");
+  revalidatePath("/app/dev");
   return { ok: true, token: made.token };
 }
 
@@ -43,6 +44,7 @@ export async function deleteApiToken(input) {
   }
   if (!data?.length) return { error: "That token no longer exists." };
   revalidatePath("/app/settings");
+  revalidatePath("/app/dev");
   return { ok: true };
 }
 

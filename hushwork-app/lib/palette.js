@@ -14,6 +14,7 @@ export const PAGES = [
   { id: "page:calendar", title: "Calendar", hint: "Every run planned for the next 7 days", icon: "Calendar", href: "/app/calendar", words: "schedule plan upcoming next when agenda" },
   { id: "page:links", title: "Start links", hint: "Start a workflow from a form, a new email or a new calendar event", icon: "Link", href: "/app/links", words: "webhook trigger form lead incoming event hook url tally typeform new email inbox calendar event starts watch" },
   { id: "page:connections", title: "Connections", hint: "Connect Gmail, Linear, Slack and more", icon: "Plug", href: "/app/connections", words: "apps connect gmail linear google slack" },
+  { id: "page:dev", title: "Developer", hint: "PR summaries, review and release notes, API keys", icon: "Code", href: "/app/dev", words: "developer github pull request pr review release notes changelog api keys token sentry vercel deploy errors standup code" },
   { id: "page:settings", title: "Settings", hint: "Memory, chatbot plugin, your account", icon: "Settings", href: "/app/settings", words: "account memory tokens plugin delete" },
   { id: "page:notify", title: "Notifications", hint: "Email, Slack, push, digest, approve from the message", icon: "Bell", href: "/app/settings#notify-settings", words: "notifications notify email slack push digest approve link alert" },
   { id: "page:docs", title: "Docs", hint: "How Hushwork works", icon: "FileText", href: "/docs", words: "help guide" },

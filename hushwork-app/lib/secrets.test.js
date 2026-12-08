@@ -40,7 +40,7 @@ test("lib/ai/key.js is marked server-only and is imported only by server code", 
   const key = files.find((file) => file.name === "lib/ai/key.js").text;
   assert.match(key, /^import "server-only";/m);
   const importers = files.filter((file) => /from\s+["'](?:@\/lib\/ai\/key|(?:\.\.?\/)+(?:lib\/)?(?:ai\/)?key)(?:\.js)?["']/.test(file.text)).map((file) => file.name);
-  assert.deepEqual(importers.sort(), ["app/api/mcp/route.js", "lib/actions/agents.js", "lib/actions/copilot.js", "lib/actions/plan.js", "lib/agent/check.js", "lib/ai-status.js", "lib/run-core.js"]); // the code that calls the AI (plans, agents, steps, the agent's look, the Builder's Hushwork AI chat), and the helper that tells pages only "on or off"
+  assert.deepEqual(importers.sort(), ["app/api/mcp/route.js", "lib/actions/agents.js", "lib/actions/copilot.js", "lib/actions/dev.js", "lib/actions/plan.js", "lib/agent/check.js", "lib/ai-status.js", "lib/run-core.js"]); // the code that calls the AI (plans, agents, steps, the agent's look, the Builder's Hushwork AI chat, the developer panel), and the helper that tells pages only "on or off"
   for (const name of importers) {
     const text = files.find((file) => file.name === name).text;
     assert.ok(!/^\s*["']use client["']/m.test(text), `${name} is browser code and must not import the key reader`);
@@ -147,7 +147,7 @@ test("oauth-env.js is server-only and imported only by server code, never by bro
   const env = files.find((file) => file.name === "lib/connectors/oauth-env.js").text;
   assert.match(env, /^import "server-only";/m);
   const importers = files.filter((file) => /from\s+["'](?:@\/lib\/connectors\/oauth-env|(?:\.\.?\/)+(?:connectors\/)?oauth-env)(?:\.js)?["']/.test(file.text)).map((file) => file.name);
-  assert.deepEqual(importers.sort(), ["lib/actions/connections.js", "lib/connections/oauth-flow.js", "lib/connector-status.js", "lib/run-core.js"]);
+  assert.deepEqual(importers.sort(), ["lib/actions/connections.js", "lib/actions/dev.js", "lib/connections/oauth-flow.js", "lib/connector-status.js", "lib/run-core.js"]);
   for (const name of importers) assert.ok(!/^\s*["']use client["']/m.test(files.find((file) => file.name === name).text), `${name} must not be browser code`);
 });
 
@@ -305,14 +305,14 @@ test("Composio: the key is read only in composio-env.js (server-only, never NEXT
   const env = files.find((file) => file.name === "lib/connectors/composio-env.js").text;
   assert.match(env, /^import "server-only";/m);
   const importers = files.filter((file) => /from\s+["']@\/lib\/connectors\/composio-env["']/.test(file.text)).map((file) => file.name);
-  assert.deepEqual(importers.sort(), ["app/app/connections/page.js", "app/app/settings/page.js", "lib/actions/account.js", "lib/actions/composio.js", "lib/actions/notify.js", "lib/agent/check.js", "lib/app-event-read.js", "lib/connections/composio-flow.js", "lib/run-core.js", "lib/schedule-notify.js", "lib/schedule-tick.js", "lib/skills/connection-status.js"]);
+  assert.deepEqual(importers.sort(), ["app/app/connections/page.js", "app/app/settings/page.js", "components/app/dev/DevData.js", "lib/actions/account.js", "lib/actions/composio.js", "lib/actions/dev.js", "lib/actions/notify.js", "lib/agent/check.js", "lib/app-event-read.js", "lib/connections/composio-flow.js", "lib/run-core.js", "lib/schedule-notify.js", "lib/schedule-tick.js", "lib/skills/connection-status.js"]);
   for (const name of importers) assert.ok(!/^\s*["']use client["']/m.test(files.find((file) => file.name === name).text), `${name} must not be browser code`);
   const client = files.find((file) => file.name === "lib/connectors/composio.js").text.replace(/^\s*\/\/.*$/gm, "");
   assert.deepEqual(client.match(/\/tools\/execute\/[^`"']*/g), ["/tools/execute/${app.tool}", "/tools/execute/${tool}", "/tools/execute/${action.tool}", "/tools/execute/${second.tool}"], "the tools that run are the lookups in the apps list and the actions in the actions list (and the second call of an action that needs two, written in that same action's entry)");
   assert.ok(client.includes("const second = action.then?.when(values) ? action.then : null;"), "the second tool can only be the one written in the action's own `then`");
   assert.deepEqual([...client.matchAll(/execute\((\w+\.\w*[tT]ool), /g)].map((match) => match[1]), ["slack.tool", "app.tool", "app.tool", "app.threadTool"], "reading a Slack channel runs only the Slack channel list and the messages lookup, and a Gmail search runs only the search and its thread read, all from the apps list");
   assert.ok(client.includes("arguments: {}"), "always called with nothing to fill in");
-  assert.ok(client.includes("restrict_to_following_tools: allowed") && client.includes("COMPOSIO_APPS.filter((one) => one.toolkit === app.toolkit).flatMap((one) => [one.tool, one.threadTool, ...actionsForApp(one.id).flatMap((action) => [action.tool, action.then?.tool])]).filter(Boolean)"), "the sign-in is limited to the lookups plus the listed actions at Composio too");
+  assert.ok(client.includes("restrict_to_following_tools: allowed") && client.includes("COMPOSIO_APPS.filter((one) => one.toolkit === app.toolkit).flatMap((one) => [one.tool, one.threadTool, ...(one.devTools ?? []), ...actionsForApp(one.id).flatMap((action) => [action.tool, action.then?.tool])]).filter(Boolean)"), "the sign-in is limited to the lookups, the developer panel's listed tools and the listed actions at Composio too");
   assert.deepEqual(files.filter((file) => /backend\.composio\.dev/.test(file.text)).map((file) => file.name).filter((name) => !name.endsWith(".test.js") && name !== "README.md"), ["lib/connectors/composio.js"]);
   const action = files.find((file) => file.name === "lib/run-core.js").text;
   const body = action.slice(action.indexOf("export async function approveAppLookup"));

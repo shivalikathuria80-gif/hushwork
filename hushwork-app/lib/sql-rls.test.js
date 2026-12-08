@@ -8,9 +8,9 @@ import { fileURLToPath } from "node:url";
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "supabase");
 // The tables that belong to one person each. (waitlist is public-insert-only and usage_counters is reached through a function: both are checked elsewhere.)
-const PER_PERSON = { "workflows.sql": "workflows", "runs.sql": "runs", "connections.sql": "connections", "schedules.sql": "schedules", "memory.sql": "workflow_memories", "skills.sql": "enabled_bundles", "agent.sql": "agent_state", "api-tokens.sql": "api_tokens", "oauth.sql": "oauth_grants", "hooks.sql": "hooks", "app-events.sql": "app_watches", "notify.sql": "notify_settings" };
+const PER_PERSON = { "workflows.sql": "workflows", "runs.sql": "runs", "connections.sql": "connections", "schedules.sql": "schedules", "memory.sql": "workflow_memories", "skills.sql": "enabled_bundles", "agent.sql": "agent_state", "api-tokens.sql": "api_tokens", "oauth.sql": "oauth_grants", "hooks.sql": "hooks", "app-events.sql": "app_watches", "notify.sql": "notify_settings", "dev-panel.sql": "dev_keys" };
 // Files with more than one per-person table (each is checked the same way, on its own part of the file).
-const MORE = { "notify.sql": ["push_subscriptions", "approve_links"] };
+const MORE = { "notify.sql": ["push_subscriptions", "approve_links"], "dev-panel.sql": ["dev_repos", "dev_log"] };
 const read = (file) => fs.readFileSync(path.join(dir, file), "utf8").replace(/\r\n/g, "\n");
 const noComments = (sql) => sql.split("\n").filter((line) => !line.trim().startsWith("--")).join("\n");
 

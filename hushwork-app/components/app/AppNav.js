@@ -92,6 +92,7 @@ export default function AppNav({ userBadge }) {
           <NavLink href="/app/links" icon="Link" onNavigate={close}>Start links</NavLink>
           <NavLink href="/app/week" icon="FileBarChart" onNavigate={close}>Your week</NavLink>
           <NavLink href="/app/connections" icon="Plug" onNavigate={close}>Connections</NavLink>
+          <NavLink href="/app/dev" icon="Code" onNavigate={close}>Developer</NavLink>
         </nav>
         <div className="flex flex-col gap-1">
           <NavLink href="/docs" icon="FileText" onNavigate={close}>Docs</NavLink>
