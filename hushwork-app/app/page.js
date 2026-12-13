@@ -11,6 +11,7 @@ import PageScene from "@/components/PageScene";
 import AgentRail from "@/components/AgentRail";
 import BeforeAfter from "@/components/BeforeAfter";
 import { railAgents } from "@/lib/agent-tags";
+import DappledLight from "@/components/canvas/DappledLight";
 
 export default function Home() {
   return (
@@ -25,7 +26,7 @@ export default function Home() {
       <main id="main">
         <Hero />
         <section id="reveal" aria-label="What Hushwork does">
-          <TextReveal text="Most of your week is small chores. Chasing invoices, summing up calendars, nudging leads. *Hushwork does them quietly, asks before anything leaves, and shows you every step." />
+          <TextReveal backdrop={<DappledLight from="left" seed={21} strength={1.2} />} text="Most of your week is small chores. Chasing invoices, summing up calendars, nudging leads. *Hushwork does them quietly, asks before anything leaves, and shows you every step." />
         </section>
         <BeforeAfter />
         <HowItWorks />

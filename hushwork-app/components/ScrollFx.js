@@ -25,15 +25,17 @@ function Word({ children, progress, range }) {
 
 // A big sentence that lights up word by word as you scroll through it. The block stays pinned while it fills.
 // Screen readers get the whole sentence at once (the word spans are hidden from them).
-export function TextReveal({ text, className = "" }) {
+// `backdrop` is drawn behind the sentence, inside the pinned stage (the landing page puts its sunlight scene there).
+export function TextReveal({ text, className = "", backdrop = null }) {
   const ref = useRef(null);
   const reduce = usePrefersReducedMotion();
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start 75%", "end 60%"] });
   const words = text.split(" ");
   return (
     <div ref={ref} className={`relative ${reduce ? "" : "h-[170vh] md:h-[200vh]"} ${className}`}>
-      <div className={`${reduce ? "" : "sticky top-0 flex min-h-dvh items-center"}`}>
-        <p className="mx-auto max-w-5xl px-5 py-24 text-[length:clamp(1.75rem,4.6vw,3.5rem)] font-semibold leading-[1.15] tracking-[-0.025em]">
+      <div className={`relative isolate ${reduce ? "" : "sticky top-0 flex min-h-dvh items-center"}`}>
+        {backdrop}
+        <p className="relative mx-auto max-w-5xl px-5 py-24 text-[length:clamp(1.75rem,4.6vw,3.5rem)] font-semibold leading-[1.15] tracking-[-0.025em]">
           <span className="sr-only">{text}</span>
           <span aria-hidden="true">
             {words.map((word, i) => {

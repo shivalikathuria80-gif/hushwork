@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useInView } from "motion/react";
 import { Btn, EASE, Reveal, StepRow, Switch, rowVariants } from "./ui";
 import { Icon } from "./icons";
 import { FlipIn, Spotlight } from "./ScrollFx";
+import LitText from "./canvas/LitText";
 
 // Sample data below is illustrative. The samples are real components so visitors can try them.
 const SAMPLE_LOG = [["Zap", "Trigger", "Invoice 14 days overdue", "0.1s"], ["CreditCard", "Check Stripe", "No payment found", "0.8s"], ["PenLine", "Draft reminder", "Polite, firm, your tone", "2.1s"]];
@@ -98,7 +99,7 @@ export default function Features() {
   return (
     <section id="features" className="border-y border-line bg-raised/25 py-24">
       <div className="mx-auto max-w-6xl px-5">
-        <Reveal><h2 className="max-w-2xl text-3xl font-semibold tracking-tight md:text-5xl">Workflows that ask first, <span className="text-mute">and show their work</span></h2></Reveal>
+        <Reveal><LitText className="max-w-2xl text-3xl font-semibold tracking-tight md:text-5xl">Workflows that ask first, <span className="text-mute">and show their work</span></LitText></Reveal>
         <div className="mt-12 grid gap-4 md:grid-cols-3">
           <FlipIn>
             <FeatureCard icon="MessageSquareText" title="Plain-English builder" body="Say what should happen. Hushwork turns it into a workflow you can read, edit and approve. No nodes to wire up, no code to write.">

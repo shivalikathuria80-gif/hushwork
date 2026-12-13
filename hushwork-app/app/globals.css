@@ -142,6 +142,9 @@
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: none; }
 }
+/* The canvas light of LitText (components/canvas) fades in once the words have been read. */
+.hw-lit { opacity: 0; transition: opacity 900ms var(--ease); }
+[data-lit] > .hw-lit { opacity: 1; }
 .hw-rise { animation: hw-rise var(--dur-slow) var(--ease) both; animation-delay: var(--d, 0s); }
 .hw-word { display: inline-block; animation: hw-word var(--dur-slow) var(--ease) both; animation-delay: var(--d, 0s); }
 @keyframes hw-spin { to { transform: rotate(360deg); } }
