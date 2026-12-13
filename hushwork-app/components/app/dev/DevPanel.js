@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { unstable_rethrow, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Btn } from "../../ui";
 import { Icon } from "../../icons";
 import PluginTokens from "../PluginTokens";
+import ErrorWatch from "./ErrorWatch";
+import { Dot, Panel, PanelHead, Problem, ago, call, field, mono } from "./bits";
 import { addDevRepo, clearDevLog, draftPullNotes, draftRelease, emailStandupNow, listDevPulls, makeStandupNow, postPullReview, postRelease, removeDevRepo, removeServiceKey, saveServiceKey, saveStandup } from "@/lib/actions/dev";
 
 // The developer panel (/app/dev), laid out like the developer tools people already know (GitHub, Linear, Vercel): a status strip, tabs along the top,
-// dense lists with mono labels and status dots, and a detail pane. All in Hushwork's own colours. Phase 1: PR helper, release notes, keys. The later
+// dense lists with mono labels and status dots, and a detail pane. All in Hushwork's own colours. Phase 1: PR helper, release notes, keys; phase 2 standup; phase 3 errors (ErrorWatch.js). The later
 // tools show what they will do and what they need, so the layout is final from day one.
 
 const TABS = [
@@ -17,71 +19,14 @@ const TABS = [
   { id: "pulls", label: "Pull requests", icon: "Branch" },
   { id: "releases", label: "Release notes", icon: "Tags" },
   { id: "standup", label: "Standup", icon: "Sunrise" },
-  { id: "errors", label: "Errors", icon: "CircleAlert", phase: 3 },
+  { id: "errors", label: "Errors", icon: "CircleAlert" },
   { id: "deploys", label: "Deploys", icon: "Zap", phase: 4 },
   { id: "keys", label: "API keys", icon: "Key" },
 ];
 const SOON = {
-  errors: { title: "Error watcher", body: "Reads new errors from Sentry (and later Vercel logs), groups them by kind, explains the likely cause and points at the recent commit most likely behind it, then drafts a GitHub issue you approve.", needs: "A Sentry key in API keys." },
   deploys: { title: "Deploy watch", body: "After each Vercel deploy, opens your site's key pages and checks they load, flags a failed build or a broken page, and writes a changelog from the commits since the last deploy.", needs: "A Vercel key in API keys." },
 };
-const field = "h-10 w-full rounded-xl border border-field bg-surface px-3 text-[14px] outline-offset-2";
-const mono = "font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-mute";
-const ago = (value) => {
-  const ms = Date.now() - Date.parse(value ?? "");
-  if (!Number.isFinite(ms)) return "";
-  const minutes = Math.round(ms / 60000);
-  if (minutes < 60) return `${Math.max(1, minutes)}m`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours}h`;
-  return `${Math.round(hours / 24)}d`;
-};
 const RISK = { low: "bg-success", medium: "bg-warning", high: "bg-error" };
-
-async function call(run) {
-  try {
-    return await run();
-  } catch (problem) {
-    unstable_rethrow(problem);
-    return { error: "Could not reach Hushwork. Check your connection and try again." };
-  }
-}
-
-function Dot({ tone = "mute", pulse = false }) {
-  const color = { good: "bg-success", warn: "bg-warning", bad: "bg-error", mute: "bg-mute/50", accent: "bg-accent" }[tone];
-  return (
-    <span aria-hidden="true" className="relative inline-flex h-2 w-2 shrink-0">
-      {pulse && <span className={`absolute inset-0 animate-ping rounded-full opacity-60 ${color}`} />}
-      <span className={`relative h-2 w-2 rounded-full ${color}`} />
-    </span>
-  );
-}
-
-function Problem({ children, said }) {
-  if (!children) return null;
-  return (
-    <p role="alert" className="mt-3 flex gap-2 rounded-xl border border-error/30 bg-error/5 px-3 py-2 text-sm text-ink">
-      <Icon name="CircleAlert" className="mt-0.5 shrink-0 text-error" />
-      <span>{children}{said ? <span className="mt-1 block text-mute">GitHub said: &ldquo;{said}&rdquo;</span> : null}</span>
-    </p>
-  );
-}
-
-function Panel({ className = "", children }) {
-  return <section className={`rounded-2xl border border-line bg-surface ${className}`}>{children}</section>;
-}
-
-function PanelHead({ title, right, sub }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
-      <div>
-        <h2 className="text-[15px] font-semibold">{title}</h2>
-        {sub && <p className="text-[13px] text-mute">{sub}</p>}
-      </div>
-      {right}
-    </div>
-  );
-}
 
 function StatusStrip({ github, aiOn, repos, week, keys }) {
   const ghTone = github === "connected" ? "good" : github === "missing" ? "warn" : "bad";
@@ -131,7 +76,7 @@ function Tabs({ tab, setTab, counts }) {
 
 // ---- Overview ---------------------------------------------------------------------------------------------------------------------------------------------------
 
-function Overview({ log, setTab, github, repos, setup, standupOn }) {
+function Overview({ log, setTab, github, repos, setup, standupOn, sentryOn }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
@@ -141,6 +86,7 @@ function Overview({ log, setTab, github, repos, setup, standupOn }) {
     { done: repos.length > 0, text: "Add a repository to watch", tab: "pulls" },
     { done: log.length > 0, text: "Draft and post your first review notes", tab: "pulls" },
     { done: standupOn, text: "Turn on the weekday standup", tab: "standup" },
+    { done: sentryOn, text: "Add a Sentry key to watch errors", tab: "keys" },
   ];
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
@@ -788,10 +734,11 @@ export default function DevPanel({ setup, github, aiOn, endpoint, repos, keys, l
       <StatusStrip github={github} aiOn={aiOn} repos={repos} week={week} keys={keys} />
       <Tabs tab={tab} setTab={setTab} counts={{ overview: log.length || 0, pulls: repos.length || 0 }} />
       <div role="tabpanel" id={`dev-${tab}`} aria-labelledby={`dev-tab-${tab}`} className="mt-5">
-        {tab === "overview" && <Overview log={log} setTab={setTab} github={github} repos={repos} setup={setup} standupOn={Boolean(standup?.settings?.enabled)} />}
+        {tab === "overview" && <Overview log={log} setTab={setTab} github={github} repos={repos} setup={setup} standupOn={Boolean(standup?.settings?.enabled)} sentryOn={keys.some((key) => key.id === "sentry" && key.last4)} />}
         {tab === "standup" && <Standup standup={standup} repos={repos} github={github} setTab={setTab} />}
         {tab === "pulls" && <PullRequests repos={repos} setup={setup} github={github} repo={repo} setRepo={setRepo} />}
         {tab === "releases" && <Releases repos={repos} setup={setup} repo={repo} setRepo={setRepo} />}
+        {tab === "errors" && <ErrorWatch keys={keys} repos={repos} setTab={setTab} />}
         {SOON[tab] && <Soon id={tab} keys={keys} setTab={setTab} />}
         {tab === "keys" && <Keys keys={keys} tokens={tokens} endpoint={endpoint} setup={setup} />}
       </div>

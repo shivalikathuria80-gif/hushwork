@@ -8,15 +8,17 @@ import { getGroqKey } from "@/lib/ai/key";
 import { getComposioKey } from "@/lib/connectors/composio-env";
 import { getConnectionsKey } from "@/lib/connectors/oauth-env";
 import { parseKey } from "@/lib/connections/crypto";
-import { runDevTool } from "@/lib/connectors/composio";
+import { runActionTool, runDevTool } from "@/lib/connectors/composio";
+import { checkTarget, findAction } from "@/lib/connectors/composio-actions";
 import { takeDbSlot } from "@/lib/db-limits";
 import { looksSensitive } from "@/lib/ai/plan";
-import { DEV_AI_LIMITS, draftReleaseNotes, summarizePull } from "@/lib/ai/dev";
-import { KEYS_SETUP, MAX_REPOS, NO_TABLE, checkKey, checkRepo, findService, sealKey } from "@/lib/dev/keys";
+import { DEV_AI_LIMITS, draftReleaseNotes, explainError, summarizePull } from "@/lib/ai/dev";
+import { KEYS_SETUP, MAX_REPOS, NO_TABLE, checkKey, checkRepo, findService, openKey, sealKey } from "@/lib/dev/keys";
+import { errorFacts, issueBody, listSentryIssues, loadSentryIssue } from "@/lib/dev/sentry";
 import { makeStandup, emailStandup } from "@/lib/dev/standup-run";
 import { STANDUP_SETUP, cleanHour, nextStandupAt } from "@/lib/dev/standup";
 import { cleanOffset } from "@/lib/agent/brain";
-import { checkTag, createDraftRelease, listMergedSince, listOpenPulls, loadPull, postReview, pullForAi } from "@/lib/dev/github";
+import { checkTag, createDraftRelease, listMergedSince, listOpenPulls, listRecentCommits, loadPull, postReview, pullForAi } from "@/lib/dev/github";
 
 // The developer panel's Server Actions (/app/dev). Same habits as every action: requireUser first, validate, the person's own database client (user_id is
 // filled in by the database), small answers. Reading GitHub and drafting with AI happen when asked; posting to GitHub (a comment review, a draft
@@ -288,4 +290,98 @@ export async function emailStandupNow(input) {
   if (!sent.ok) return { error: sent.error };
   console.log("dev-standup emailed");
   return { ok: true };
+}
+
+// ---- Error watcher (phase 3) ------------------------------------------------------------------------------------------------------------------------------------
+// Reads Sentry with the person's own Sentry key (API keys tab). Explaining asks the AI once. A GitHub issue is created ONLY by postErrorIssue, when the
+// person presses Create issue after reading the exact title and text (through the same "Create a GitHub issue" action workflows use).
+
+const NO_SENTRY = "Save a Sentry key on the API keys tab first (scopes project:read and event:read).";
+async function sentryKey(supabase, userId) {
+  const secret = getConnectionsKey();
+  if (!parseKey(secret)) return { error: "Keys cannot be read yet: the server's connections key setting is missing." };
+  const { data, error } = await supabase.from("dev_keys").select("key_enc").eq("user_id", userId).eq("service", "sentry").limit(1);
+  if (error) return { error: NO_TABLE.has(error.code) ? KEYS_SETUP : "Could not read your keys. Try again." };
+  const key = data?.[0] ? openKey(data[0], secret) : "";
+  return key ? { key } : { error: NO_SENTRY };
+}
+
+export async function listDevErrors() {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const found = await sentryKey(supabase, user.id);
+  if (found.error) return { error: found.error, needsKey: found.error === NO_SENTRY };
+  const listed = await listSentryIssues({ key: found.key });
+  console.log(`dev-errors ${listed.ok ? `ok n=${listed.issues.length}` : "failed"}`);
+  if (!listed.ok) return { error: listed.error };
+  return { ok: true, issues: listed.issues, groups: listed.groups.map(({ kind, count, users, issues }) => ({ kind, count, users, ids: issues.map((issue) => issue.id) })), orgs: listed.orgs, problems: listed.problems, at: new Date().toISOString() };
+}
+
+const SHA_DAYS = 3;
+export async function explainDevError(input) {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const found = await sentryKey(supabase, user.id);
+  if (found.error) return { error: found.error };
+  const groqKey = getGroqKey();
+  if (!groqKey) return { error: SAY.off };
+  const loaded = await loadSentryIssue({ key: found.key, org: input?.org, id: typeof input?.id === "string" ? input.id : "" });
+  if (!loaded.ok) return { error: loaded.error };
+  const { issue, event } = loaded;
+
+  // Commits from the watched repositories in the days before the error first showed up (read-only, at most 3 repositories).
+  const commits = [];
+  const run = github(user.id);
+  const { data: repoRows } = await supabase.from("dev_repos").select("repo").eq("user_id", user.id).order("created_at", { ascending: true }).limit(3);
+  const first = Date.parse(issue.firstSeen ?? "") || Date.now();
+  if (run) {
+    for (const row of repoRows ?? []) {
+      const got = await listRecentCommits({ run, repo: String(row.repo), sinceIso: new Date(first - SHA_DAYS * 86_400_000).toISOString() });
+      if (got.ok) commits.push(...got.commits.filter((one) => !one.at || Date.parse(one.at) <= first + 3_600_000).map((one) => ({ ...one, repo: String(row.repo) })));
+    }
+  }
+  let facts = errorFacts({ issue, event, commits });
+  if (looksSensitive(facts)) facts = errorFacts({ issue: { ...issue, message: "", title: issue.kind }, event: event && { ...event, url: "" }, commits });
+  if (looksSensitive(facts)) return { error: "This error's details look like they hold a password, key or card number, so they were not sent to the AI. Open it in Sentry instead, and scrub that data in Sentry's settings." };
+  const slot = await takeDbSlot(supabase, "ai_dev", DEV_AI_LIMITS.perUserMinute, DEV_AI_LIMITS.perUserDay);
+  if (!slot.ok) return { error: SAY[slot.why] };
+  const explained = await explainError({ facts, shas: commits.map((one) => one.sha.slice(0, 7)), groqKey });
+  console.log(`dev-error-explain ${explained.ok ? "ok" : `failed why=${explained.why}`}`);
+  if (!explained.ok) return { error: SAY[explained.why] ?? "The AI could not read this error. Try again." };
+  const suspect = explained.suspect ? commits.find((one) => one.sha.startsWith(explained.suspect)) : null;
+  return {
+    ok: true,
+    issue,
+    event,
+    explained,
+    suspect: suspect ? { sha: suspect.sha, repo: suspect.repo, message: suspect.message, author: suspect.author, url: `https://github.com/${suspect.repo}/commit/${suspect.sha}` } : null,
+    commitsLooked: commits.length,
+    repos: (repoRows ?? []).map((row) => String(row.repo)),
+    draft: { repo: suspect?.repo ?? String(repoRows?.[0]?.repo ?? ""), title: explained.issueTitle || `${issue.kind}: ${issue.title}`.slice(0, 80), body: issueBody({ issue, event, explained: { ...explained, suspect: suspect ? `${suspect.repo}@${suspect.sha.slice(0, 7)} (${suspect.message})` : "" } }) },
+  };
+}
+
+// Creates the GitHub issue with exactly the title and text the person read and ticked.
+export async function postErrorIssue(input) {
+  const user = await requireUser();
+  const title = typeof input?.title === "string" ? input.title.replace(/\s+/g, " ").trim() : "";
+  const body = typeof input?.body === "string" ? input.body.replace(/\r/g, "").trim() : "";
+  if (!title) return { error: "Give the issue a title." };
+  if (title.length > 120) return { error: "Keep the title under 120 characters." };
+  if (!body) return { error: "The issue text is empty." };
+  if (body.length > 6000) return { error: "Keep the issue under 6,000 characters." };
+  if (looksSensitive(`${title}\n${body}`)) return { error: "The issue looks like it holds a password, key or card number. Take it out and try again." };
+  const supabase = await createClient();
+  const found = await watched(supabase, user.id, input?.repo);
+  if (found.error) return { error: found.error };
+  const key = getComposioKey();
+  if (!key) return { error: NO_COMPOSIO };
+  const action = findAction("github_issue");
+  const target = checkTarget(action, found.repo);
+  if (target.error) return { error: target.error };
+  const made = await runActionTool({ key, userId: user.id, action, values: { target: target.value, title, details: body } });
+  if (!made.ok) return failed(made);
+  const url = String(made.link || made.text || "").match(/https:\/\/github\.com\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/issues\/\d+/)?.[0] ?? `https://github.com/${found.repo}/issues`;
+  console.log("dev-error-issue posted");
+  return { ok: true, url };
 }

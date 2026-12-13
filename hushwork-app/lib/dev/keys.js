@@ -14,9 +14,9 @@ export const SERVICES = [
     makeUrl: "https://linear.app/settings/account/security",
   },
   {
-    id: "sentry", name: "Sentry", icon: "CircleAlert", ready: false, phase: 3,
+    id: "sentry", name: "Sentry", icon: "CircleAlert", ready: true, phase: 3,
     shape: /^(sntrys_[A-Za-z0-9_=+/.-]{20,400}|sntryu_[A-Za-z0-9]{20,200}|[a-f0-9]{64})$/,
-    help: "Sentry > Settings > Auth Tokens (a user or organization token). Scopes: project:read, event:read. Used by the error watcher (phase 3).",
+    help: "Sentry > Settings > Auth Tokens (a user or organization token). Scopes: project:read, event:read. Used by the Errors tab: Hushwork only reads, it never changes anything in Sentry.",
     makeUrl: "https://sentry.io/settings/account/api/auth-tokens/",
   },
   {
