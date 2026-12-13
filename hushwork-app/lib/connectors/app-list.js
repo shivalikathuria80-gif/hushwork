@@ -30,7 +30,7 @@ export const APP_LIST = [
   {
     id: "google",
     name: "Google",
-    heading: "Google (Calendar, Sheets, Gmail and Drive)",
+    heading: "Google (Calendar and Sheets)",
     envPrefix: "GOOGLE",
     authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: "https://oauth2.googleapis.com/token",
@@ -38,12 +38,12 @@ export const APP_LIST = [
     // calendar.readonly: read calendar events (nothing can be added, changed or deleted).
     // spreadsheets: add a row to a Google Sheet the person names in a step (the sheets connector only ever sends "append one row";
     // Google has no narrower permission that works on an existing sheet).
-    // gmail.readonly: read who sent each message, its subject and time (the connector never asks for the body; the permission cannot send, change or delete mail).
-    // drive.metadata.readonly: see the names, kinds and times of files (it cannot open, read, change or delete a file).
-    scopes: ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/spreadsheets", "https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/drive.metadata.readonly"],
+    // NOTHING ELSE, on purpose (DECISIONS.md D-061): Gmail and Drive scopes are "restricted" in Google's OAuth review (a yearly paid security
+    // assessment), so the inbox and Drive file names are read through the person's Composio sign-ins instead (runInbox / runRecentFiles in composio.js).
+    scopes: ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/spreadsheets"],
     // "offline" + "consent" make Google hand out a refresh token, so the short-lived access token can be renewed without asking again.
     extraAuthorize: { access_type: "offline", prompt: "consent" },
-    about: "Reads your calendar, inbox senders and Drive file names, and adds Sheet rows when you approve it.",
+    about: "Reads your calendar, and adds Sheet rows when you approve it.",
   },
 ];
 

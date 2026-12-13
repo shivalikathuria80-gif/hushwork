@@ -1,19 +1,26 @@
-# Google (Gmail, Calendar, Drive, Sheets)
+# Google (Calendar, Sheets)
 
-Press Connect Google once to let Hushwork read your calendar, inbox headers and Drive file names, and add rows to a sheet you name.
+Press Connect Google once to let Hushwork read your calendar and add rows to a sheet you name. Your inbox and Drive file names are read through your Composio sign-ins instead (see below).
 
 **Coming soon.** Google is still reviewing Hushwork, so this connection is switched off for now and the Connections page shows "Coming soon". Sending email and making Docs, Sheets, Slides and Calendar events work now through Composio: see [Google Workspace through Composio](/docs/connect-google-workspace). The rest of this page describes how it will work.
 
 ## What happens when you connect
 
-On the **Connections** page, find the box called **Google (Calendar, Sheets, Gmail and Drive)** and press **Connect Google**. Google shows you four permissions. You press **Allow**. Hushwork then keeps the permission Google gives it, scrambled (encrypted), until you press **Disconnect**.
+On the **Connections** page, find the box called **Google (Calendar and Sheets)** and press **Connect Google**. Google shows you two permissions. You press **Allow**. Hushwork then keeps the permission Google gives it, scrambled (encrypted), until you press **Disconnect**.
 
 ## Exactly what is read
 
 - **Calendar:** the next events in the coming 7 days, up to 10. Hushwork gets the start time and title. It cannot add, change or delete events.
-- **Gmail inbox:** the latest 10 messages. For each one Hushwork reads only who sent it, the subject and the time. It does not read the text of an email. The permission cannot send, change or delete mail.
-- **Drive:** the name, kind (Doc, Sheet, PDF and so on) and time of the 10 files you changed most recently. It never opens a file. It cannot change or delete files.
 - **Sheets:** nothing is read. See the next part.
+
+Connect Google does not ask for Gmail or Drive at all.
+
+## Your inbox and Drive files
+
+A step that looks at your inbox, the Hushwork Agent and "When an email arrives" read your mail through **Gmail (send)**, which you connect under Composio on the Connections page. A step that looks at your files reads them through **Google Drive (folders)**, also under Composio. Both are read-only lookups:
+
+- **Inbox:** the latest 10 messages. Hushwork keeps only who sent it, the subject and the time. It does not keep the text of an email.
+- **Drive:** the name, kind (Doc, Sheet, PDF and so on) and time of the 10 files you changed most recently. It never opens a file.
 
 ## What it can write
 
@@ -23,27 +30,26 @@ Only one thing: an **Add a row** step puts one new row at the bottom of a Google
 
 ## The Gmail text opt-in
 
-By default the AI sees only senders, subjects and times. In an **Ask the AI** step you can pick **My Gmail inbox, with the text of each email**. Then Hushwork also reads the opening of your 5 newest emails, about the first 450 characters of each. Quoted old messages, signatures and links are cut out first. That text is sent to Groq, the company that runs the AI, together with your request. The email text is not kept. Only the AI's answer is saved in your runs.
+By default the AI sees only senders, subjects and times. In an **Ask the AI** step you can pick **My Gmail inbox, with the text of each email**. Then Hushwork also passes on Gmail's short preview of your 5 newest emails (their opening words, up to 300 characters each), read through your Composio Gmail sign-in. That text is sent to Groq, the company that runs the AI, together with your request. The email text is not kept. Only the AI's answer is saved in your runs.
 
 Nothing reads email text unless a step you wrote asks for it. In Manual mode you also press Approve on that step first.
 
 ## What it can never do
 
-- Send, change or delete an email.
-- Read the text of an email in a normal inbox lookup.
+- Send, change or delete an email through Connect Google.
 - Open, change or delete a Drive file.
 - Add, change or delete a calendar event. (Adding events goes through a different connection. See [Google Workspace through Composio](/docs/connect-google-workspace).)
 - Read or change other cells in your sheets.
 
 ## Google's review and the warning screen
 
-Google treats the Gmail read permission as a restricted one. Until Google has reviewed Hushwork, only people the owner added as test users can connect Google. Google may also show "Google hasn't verified this app". If you are a test user, press **Advanced**, then **Go to Hushwork**. While the app is in Testing, Google asks you to connect again every 7 days.
+Until Google has reviewed Hushwork, only people the owner added as test users can connect Google. Google may also show "Google hasn't verified this app". If you are a test user, press **Advanced**, then **Go to Hushwork**. While the app is in Testing, Google asks you to connect again every 7 days.
 
-If you want to use Hushwork without that, you can skip Connect Google and use only the apps that go through Composio. Gmail sending is separate and does not need Connect Google.
+If you want to use Hushwork without that, you can skip Connect Google and use only the apps that go through Composio.
 
-## If you connected before Gmail or Drive was added
+## If you connected before December 2026
 
-Press **Disconnect** under Google, then **Connect Google** again and tick every box on Google's screen. Google then asks for the newer permissions.
+Your old Google permission also covered Gmail and Drive. Hushwork no longer uses that part. To remove it, press **Disconnect** under Google, then **Connect Google** again.
 
 ## Related pages
 

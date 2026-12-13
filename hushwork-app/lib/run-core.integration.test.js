@@ -330,13 +330,18 @@ test("Stripe invoices: the invoices tool runs for an Ask the AI step set to stri
   } finally { composio.restore(); }
 });
 
-test("the text of emails: a step set to 'with the text of each email' needs Google, and without it nothing is asked of the AI", async () => {
+test("the text of emails: a step set to 'with the text of each email' reads the inbox through Composio's Gmail sign-in, and only Gmail's short preview of each email reaches the AI", async () => {
+  const OKAY = (data) => ({ successful: true, data });
+  const mail = { messageId: "m_bbbbb1", threadId: "t_bbbbb1", sender: "Ana <ana@client.co>", subject: "Invoice 12", messageTimestamp: "2026-12-12T09:00:00Z", preview: { body: "Hi, could you resend invoice 12?" }, labelIds: ["INBOX"] };
   const { workflow, who } = setup({ plan: lookupPlan("gmailtext", "") });
-  const composio = fakeComposio({}, { groq: ["x"] });
+  const composio = fakeComposio({ GMAIL_FETCH_EMAILS: { inputs: { query: {}, max_results: {}, include_payload: {} }, answer: OKAY({ messages: [mail] }) } }, { groq: ["TOOL", "Ana wants invoice 12 again."], connected: ["gmail"] });
   try {
     const result = await startPracticeRun({ id: workflow, auto: true }, who);
-    assert.match(result.auto.reason, /cannot reach your Google account/);
-    assert.equal(composio.calls.length, 0);
+    assert.deepEqual(result.auto, { done: 1, stoppedAt: 0 });
+    assert.deepEqual(livePosts(composio).map((call) => call.path), ["/tools/execute/GMAIL_FETCH_EMAILS"]);
+    assert.deepEqual(livePosts(composio)[0].body.arguments, { query: "in:inbox", max_results: 10, include_payload: false });
+    const handed = JSON.stringify(composio.calls.filter((call) => call.path === "groq").at(-1).body.messages);
+    assert.ok(handed.includes("could you resend invoice 12"), "the preview was handed to the AI");
   } finally { composio.restore(); }
 });
 

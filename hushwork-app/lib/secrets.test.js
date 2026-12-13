@@ -179,10 +179,10 @@ test("the sign-in flow: signed-in people only, the state is checked before the c
   assert.ok(/<a href=\{`\/api\/connect\/\$\{app\}`\}/.test(page) && !/<Link[^>]*api\/connect/.test(page), "the Connect button is a plain link (a pre-loaded link would start the sign-in by itself)");
 });
 
-test("Google: exactly four permissions are asked for, each address is in one file, the calendar, sheets and gmail connectors can only do their one thing, and approvals ask who is calling first", () => {
+test("Google: exactly two permissions are asked for (calendar read and sheets, never Gmail or Drive), each address is in one file, the calendar and sheets connectors can only do their one thing, and approvals ask who is calling first", () => {
   const oauth = files.find((file) => file.name === "lib/connectors/app-list.js").text;
   const scopes = oauth.match(/https:\/\/www\.googleapis\.com\/auth\/[a-z.]+/g) ?? [];
-  assert.deepEqual([...new Set(scopes)].sort(), ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/drive.metadata.readonly", "https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/spreadsheets"]);
+  assert.deepEqual([...new Set(scopes)].sort(), ["https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/spreadsheets"]);
   const only = (pattern) => files.filter((file) => pattern.test(file.text)).map((file) => file.name).filter((name) => !name.endsWith(".test.js") && name !== "README.md");
   assert.deepEqual(only(/googleapis\.com\/calendar/), ["lib/connectors/google-calendar.js"]);
   assert.deepEqual(only(/sheets\.googleapis\.com/), ["lib/connectors/google-sheets.js"]);
@@ -197,15 +197,17 @@ test("Google: exactly four permissions are asked for, each address is in one fil
   assert.ok(headersOnly.includes('"metadata"') && !headersOnly.includes('"full"') && !gmail.includes("format=raw"), "the usual inbox lookup asks only for the headers, never the body of an email");
   assert.ok(withText && withText.includes('"full"') && !/method:\s*["'](?:POST|PUT|PATCH|DELETE)/.test(withText), "the text of an email is read in ONE place, by a read-only call that only a step set to 'with the text of each email' uses");
   const core = files.find((file) => file.name === "lib/run-core.js").text;
-  assert.equal([...core.matchAll(/fetchInboxText\(/g)].length, 1, "and that one place is called from one tool");
-  assert.ok(core.includes('uses === "gmailtext"') && core.indexOf("fetchInboxText({") > core.indexOf('uses === "gmailtext"'), "only when the step says gmailtext");
+  const users = files.filter((file) => /from ["'](?:@\/lib\/connectors\/|\.\/)google-(?:gmail|drive)(?:\.js)?["']/.test(file.text) && !file.name.endsWith(".test.js")).map((file) => file.name).sort();
+  assert.deepEqual(users, ["lib/app-event-read.js", "lib/connectors/composio.js"], "nothing reads Gmail or Drive with a Connect Google token any more (only error words and the file-kind names are borrowed)");
+  assert.equal([...core.matchAll(/withText: true/g)].length, 1, "the opening words of emails are asked for in ONE place");
+  assert.ok(core.includes('uses === "gmailtext"') && core.indexOf("withText: true") > core.indexOf('uses === "gmailtext"'), "only when the step says gmailtext");
   const calendar = files.find((file) => file.name === "lib/connectors/google-calendar.js").text.replace(/^\s*\/\/.*$/gm, "");
   assert.ok(!/method:\s*["'](?:POST|PUT|PATCH|DELETE)/.test(calendar), "the calendar connector only sends GET");
   const sheets = files.find((file) => file.name === "lib/connectors/google-sheets.js").text.replace(/^\s*\/\/.*$/gm, "");
   assert.deepEqual(sheets.match(/method:\s*["'][A-Z]+["']/g), ['method: "POST"'], "the sheets connector sends exactly one kind of request: an append");
   assert.ok(sheets.includes("values/A1:append") && sheets.includes('"RAW"') && !sheets.includes("USER_ENTERED"), "append only, as plain text (never formulas)");
   const action = files.find((file) => file.name === "lib/run-core.js").text;
-  for (const [fn, steps] of [["approveCalendarLookup", ["loadPracticeStep(", "googleAuthorization(", "fetchUpcomingEvents("]], ["approveGmailLookup", ["loadPracticeStep(", "googleAuthorization(", "limitError(", "fetchInbox("]], ["approveDriveLookup", ["loadPracticeStep(", "googleAuthorization(", "limitError(", "fetchRecentFiles("]], ["approveSheetsRow", ["loadPracticeStep(", "parseSheetUrl(", "findAnswer(", "googleAuthorization(", "appendRow("]]]) {
+  for (const [fn, steps] of [["approveCalendarLookup", ["loadPracticeStep(", "googleAuthorization(", "fetchUpcomingEvents("]], ["approveGmailLookup", ["loadPracticeStep(", "composioFor(", "limitError(", "runInbox("]], ["approveDriveLookup", ["loadPracticeStep(", "composioFor(", "limitError(", "runRecentFiles("]], ["approveSheetsRow", ["loadPracticeStep(", "parseSheetUrl(", "findAnswer(", "googleAuthorization(", "appendRow("]]]) {
     const body = action.slice(action.indexOf(`export async function ${fn}`));
     const order = steps.map((call) => body.indexOf(call));
     assert.ok(order.every((index) => index > 0), fn);

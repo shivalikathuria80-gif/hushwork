@@ -67,8 +67,8 @@ export function makeFakeSupabase({ asUser = null, workflows = [], emails = {}, r
 // Replaces the global fetch for the length of a test. `tools` maps a tool name to { inputs, answer } where `inputs` is the tool's input list and
 // `answer` is what running it says ({ successful, data, error }), a number for an HTTP status, or "drop" for a dropped connection; a LIST gives
 // the answer of the first try, the second try, and so on (the last one repeats). `groq` is the list of texts the AI answers with ("TOOL" makes it ask for its first tool; the next entry is then its answer).
-// Every call is remembered in `calls`.
-export function fakeComposio(tools = {}, { groq = [] } = {}) {
+// `connected` lists the toolkits this person has signed in to ("gmail", "googledrive"). Every call is remembered in `calls`.
+export function fakeComposio(tools = {}, { groq = [], connected = [] } = {}) {
   const calls = [];
   const original = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
@@ -86,6 +86,7 @@ export function fakeComposio(tools = {}, { groq = [] } = {}) {
     const body = init.body ? JSON.parse(init.body) : undefined;
     calls.push({ method: init.method ?? "GET", path, body });
     const reply = (status, json) => ({ ok: status >= 200 && status < 300, status, json: async () => json, text: async () => JSON.stringify(json) });
+    if (path === "/connected_accounts" && (init.method ?? "GET") === "GET") return reply(200, { items: connected.map((toolkit, index) => ({ id: `ca_${index}`, toolkit: { slug: toolkit } })) });
     const described = path.match(/^\/tools\/([A-Z0-9_]+)$/);
     if (described && (init.method ?? "GET") === "GET") return tools[described[1]] ? reply(200, { input_parameters: tools[described[1]].inputs }) : reply(404, { error: "no such tool" });
     const executed = path.match(/^\/tools\/execute\/([A-Z0-9_]+)$/);

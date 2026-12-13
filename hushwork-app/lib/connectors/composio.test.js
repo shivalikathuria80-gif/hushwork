@@ -156,3 +156,26 @@ test("apps Composio cannot sign in for are marked with a plain reason, and nothi
   assert.deepEqual(COMPOSIO_APPS.filter((app) => app.unavailable).map((app) => app.id).sort(), ["cloudflare", "vercel", "xero"]);
   for (const app of COMPOSIO_APPS.filter((one) => one.unavailable)) assert.match(app.unavailable, /Not available yet\.$/, app.id);
 });
+
+test("Drive files through Composio: an unknown tool name falls through to the next, only id/name/mimeType items count, newest first, nothing inside a file is asked for", async () => {
+  const { runRecentFiles, driveFiles, DRIVE_NEEDS } = await import("./composio.js");
+  const seen = [];
+  const fetchImpl = async (url, init = {}) => {
+    const path = new URL(String(url)).pathname.replace("/api/v3.1", "");
+    seen.push({ path, body: init.body ? JSON.parse(init.body) : undefined });
+    if (path === "/tools/GOOGLEDRIVE_LIST_FILES") return json({ error: "no" }, 404);
+    if (path === "/tools/GOOGLEDRIVE_FIND_FILE") return json({ input_parameters: { orderBy: {}, pageSize: {}, q: {} } });
+    return json({ successful: true, data: { files: [
+      { id: "aaaaa1", name: "Old plan", mimeType: "application/vnd.google-apps.document", modifiedTime: "2026-12-01T10:00:00Z" },
+      { id: "bbbbb2", name: "Budget", mimeType: "application/vnd.google-apps.spreadsheet", modifiedTime: "2026-12-12T10:00:00Z" },
+      { id: "ccccc3", name: "Bin", mimeType: "application/pdf", trashed: true },
+      { id: "x", note: "not a file" },
+    ] } });
+  };
+  const read = await runRecentFiles({ key: "k", userId: "u1", fetchImpl });
+  assert.equal(read.ok, true);
+  assert.deepEqual(read.files.map((file) => `${file.kind}: ${file.name}`), ["Sheet: Budget", "Doc: Old plan"]);
+  assert.deepEqual(seen.at(-1).body.arguments, { orderBy: "modifiedTime desc", pageSize: 10, q: "trashed = false" });
+  assert.deepEqual(driveFiles(null), []);
+  assert.deepEqual(await runRecentFiles({ key: "", userId: "u1", fetchImpl }), { ok: false, error: DRIVE_NEEDS });
+});

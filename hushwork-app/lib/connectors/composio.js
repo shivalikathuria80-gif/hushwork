@@ -15,6 +15,7 @@ import { actionsForApp, buildArguments, readToolInputs } from "./composio-action
 import { COMPOSIO_APPS } from "./composio-apps.js";
 import { looksSensitive } from "../ai/plan.js";
 import { niceTime } from "./time-format.js";
+import { kindOf as driveKind } from "./google-drive.js";
 
 const BASE = "https://backend.composio.dev/api/v3.1";
 const TIMEOUT_MS = 15_000;
@@ -499,6 +500,56 @@ export async function runNewEvents({ key, userId, app, sinceMs, fetchImpl }) {
   const found = await executeTool({ key, userId, tool: app.tool, args, fetchImpl });
   if (!found.ok) return { ...found, error: found.error === COMPOSIO_FAILED.notConnected || /not allowed|restrict/i.test(found.said ?? "") ? `${COMPOSIO_FAILED.notConnected} If Google Calendar (events) was connected before new events could start workflows, press Disconnect for it and Connect once more.` : found.error };
   return { ok: true, events: calendarEvents(found.data) };
+}
+
+// ---- The inbox and recent Drive files, through Composio (they used to come from "Connect Google") -------------------------------------------------------------------
+// "Connect Google" only asks Google for Calendar and Sheets (so Google's review stays a sensitive-scope one, not a restricted one), so a Look something up step
+// set to Inbox or Files, the Hushwork Agent and Gmail watches read through the person's own Composio sign-ins instead: Gmail (send) for the inbox and Google
+// Drive (folders) for file names. Read-only tools only; nothing is sent, changed or deleted.
+export const DRIVE_LIST_TOOLS = ["GOOGLEDRIVE_LIST_FILES", "GOOGLEDRIVE_FIND_FILE"];
+const DRIVE_INPUTS = { order: ["orderBy", "order_by"], size: ["pageSize", "page_size", "max_results", "limit"], query: ["q", "query"], fields: ["fields"] };
+export const INBOX_NEEDS = "Connect Gmail (send) on the Connections page first. Hushwork reads your inbox through that sign-in.";
+export const DRIVE_NEEDS = "Connect Google Drive (folders) on the Connections page first. Hushwork reads your file names through that sign-in.";
+
+// The newest mail in the inbox: { ok: true, mails: [{ time, from, subject, text }] } or { ok: false, error }. `withText` keeps the short preview Gmail
+// gives of each email (its opening words); without it only the sender, subject and time are kept.
+export async function runInbox({ key, userId, withText = false, fetchImpl }) {
+  const app = COMPOSIO_APPS.find((one) => one.id === "gmailsearch");
+  if (!key || !app) return { ok: false, error: INBOX_NEEDS };
+  const read = await runNewMail({ key, userId, app, query: "in:inbox", fetchImpl });
+  if (!read.ok) return { ok: false, error: read.error === COMPOSIO_FAILED.notConnected || String(read.error).startsWith(COMPOSIO_FAILED.notConnected) ? INBOX_NEEDS : read.error };
+  const newest = [...read.mails].sort((a, b) => (Number.isFinite(b.at) ? b.at : 0) - (Number.isFinite(a.at) ? a.at : 0)).slice(0, withText ? 5 : 10);
+  return { ok: true, mails: newest.map((mail) => ({ time: Number.isFinite(mail.at) ? niceTime(mail.at) : "", from: mail.from, subject: mail.subject, ...(withText ? { text: mail.snippet } : {}) })) };
+}
+
+// The files in an answer, found by their shape (an id, a name and a mimeType). Newest first, at most 10: [{ time, kind, name }].
+export function driveFiles(data) {
+  const found = [];
+  const seen = new Set();
+  walkAnswer(data, (item) => {
+    if (typeof item.id !== "string" || !/^[A-Za-z0-9_-]{5,120}$/.test(item.id) || seen.has(item.id) || typeof item.name !== "string" || typeof item.mimeType !== "string") return;
+    if (item.trashed === true) return;
+    seen.add(item.id);
+    found.push({ at: Date.parse(firstText(item, ["modifiedTime", "modified_time", "createdTime"])), kind: driveKind(item.mimeType), name: flat(item.name, 100) || "(no name)" });
+  });
+  return found.sort((a, b) => (Number.isFinite(b.at) ? b.at : 0) - (Number.isFinite(a.at) ? a.at : 0)).slice(0, 10).map((file) => ({ time: Number.isFinite(file.at) ? niceTime(file.at) : "", kind: file.kind, name: file.name }));
+}
+
+// The 10 files changed most recently: { ok: true, files } or { ok: false, error }. Names, kinds and times only; no file is opened.
+export async function runRecentFiles({ key, userId, fetchImpl }) {
+  if (!key) return { ok: false, error: DRIVE_NEEDS };
+  for (const tool of DRIVE_LIST_TOOLS) {
+    const inputs = await toolInputs(key, tool, fetchImpl);
+    if (inputs.error === COMPOSIO_FAILED.cannotFill) continue; // this tool name is not known to Composio: try the next one
+    if (inputs.error) return { ok: false, error: inputs.error };
+    const names = Object.fromEntries(Object.entries(DRIVE_INPUTS).map(([part, list]) => [part, pickName(inputs.names, list)]));
+    if (!fitsInputs(inputs, Object.values(names).filter(Boolean))) continue;
+    const args = { ...(names.order ? { [names.order]: "modifiedTime desc" } : {}), ...(names.size ? { [names.size]: 10 } : {}), ...(names.query ? { [names.query]: "trashed = false" } : {}), ...(names.fields ? { [names.fields]: "files(id,name,mimeType,modifiedTime)" } : {}) };
+    const found = await executeTool({ key, userId, tool, args, fetchImpl });
+    if (!found.ok) return { ok: false, error: found.error === COMPOSIO_FAILED.notConnected || String(found.error).startsWith(COMPOSIO_FAILED.notConnected) || /not allowed|restrict/i.test(found.said ?? "") ? DRIVE_NEEDS : found.error };
+    return { ok: true, files: driveFiles(found.data) };
+  }
+  return { ok: false, error: COMPOSIO_FAILED.cannotFill };
 }
 
 // ---- The developer panel (/app/dev): one tool from an app's `devTools`, with named inputs ---------------------------------------------------------------------------

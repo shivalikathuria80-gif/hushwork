@@ -5,10 +5,9 @@ import { takeDbSlot } from "@/lib/db-limits";
 import { PAUSED_MESSAGE, isPaused } from "@/lib/app-controls";
 import { googleAuthorization, linearAuthorization } from "@/lib/run-core";
 import { fetchUpcomingEvents } from "@/lib/connectors/google-calendar";
-import { fetchInbox } from "@/lib/connectors/google-gmail";
 import { fetchLinearIssues, issueLine } from "@/lib/connectors/linear";
 import { getComposioKey } from "@/lib/connectors/composio-env";
-import { listConnected, runReadTool } from "@/lib/connectors/composio";
+import { listConnected, runInbox, runReadTool } from "@/lib/connectors/composio";
 import { findComposioApp } from "@/lib/connectors/composio-apps";
 import { niceTime } from "@/lib/connectors/time-format";
 import { cleanNotes, hasNewNote, thinkAgent } from "./brain.js";
@@ -28,8 +27,6 @@ async function gatherData(supabase, userId) {
   if (google) {
     const events = await fetchUpcomingEvents({ authorization: google }).catch(() => null);
     if (events?.ok) parts.push({ name: "Calendar, next 7 days", text: events.events.length ? events.events.map((event) => `${event.start}  ${event.title}`).join("\n") : "No events." });
-    const inbox = await fetchInbox({ authorization: google }).catch(() => null); // senders and subjects only, never the text of an email
-    if (inbox?.ok) parts.push({ name: "Gmail inbox, newest (sender and subject only)", text: inbox.mails.length ? inbox.mails.map((mail) => `${mail.time}  ${mail.from}: ${mail.subject}`).join("\n") : "The inbox is empty." });
   }
   const linear = await linearAuthorization(supabase, userId).catch(() => null);
   if (linear) {
@@ -40,6 +37,11 @@ async function gatherData(supabase, userId) {
   if (key) {
     const listed = await listConnected({ key, userId }).catch(() => null);
     const toolkits = new Set(listed && !listed.error ? listed.accounts.map((account) => account.toolkit) : []);
+    if (toolkits.has("gmail")) {
+      // The inbox comes through the person's Composio Gmail sign-in: senders and subjects only, never the text of an email.
+      const inbox = await runInbox({ key, userId }).catch(() => null);
+      if (inbox?.ok) parts.push({ name: "Gmail inbox, newest (sender and subject only)", text: inbox.mails.length ? inbox.mails.map((mail) => `${mail.time}  ${mail.from}: ${mail.subject}`).join("\n") : "The inbox is empty." });
+    }
     const apps = AGENT_APPS.map(findComposioApp).filter((app) => app && toolkits.has(app.toolkit)).slice(0, 3);
     for (const app of apps) {
       const answer = await runReadTool({ key, userId, app }).catch(() => null);

@@ -48,6 +48,11 @@ export default function ConnectionsPage({ searchParams }) {
           <div className="mt-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">
             <Suspense fallback={fallback}><AppCard entry={entry} searchParams={searchParams} /></Suspense>
           </div>
+          {entry.id === "google" && (
+            <p className="mt-2 max-w-[65ch] text-[13px] text-mute">
+              Hushwork{"’"}s use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" className="underline">Google API Services User Data Policy</a>, including the Limited Use requirements. It is never used to train AI models. <a href="/privacy#google-user-data" className="underline">How Hushwork uses Google data</a>.
+            </p>
+          )}
         </section>
       ))}
 

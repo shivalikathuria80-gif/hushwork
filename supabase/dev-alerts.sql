@@ -5,7 +5,7 @@
 --   seen     what the clock saw last time (so it only tells about what is new); only the server writes it.
 --   recent   the last alerts sent, shown in the panel; only the server writes it.
 --
--- STATUS: written, NOT applied yet. The owner pastes it into Supabase (Dashboard > SQL Editor > New query > paste > Run), after dev-panel.sql.
+-- STATUS: APPLIED to the live "hushwork" Supabase project on 2026-12-13 (with the owner's yes). Do not run it again (the table already exists).
 --
 -- Row Level Security: a signed-in person can see and change only their OWN row (and never seen/recent). Deleting the account deletes it.
 

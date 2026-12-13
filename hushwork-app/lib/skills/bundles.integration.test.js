@@ -66,14 +66,14 @@ test("Weekly Post Ideas: the AI thinks (reads no app), the email goes to the per
   } finally { composio.restore(); }
 });
 
-test("Invoice Chaser without Google connected stops at the Gmail step with a clear reason, writes nothing, and can be continued later", async () => {
+test("Invoice Chaser without Gmail connected stops at the Gmail step with a clear reason, writes nothing, and can be continued later", async () => {
   const { workflow, who } = await withBundle("finance-ops", "Invoice Chaser");
   const composio = fakeComposio({ STRIPE_LIST_INVOICES: { answer: OK }, GMAIL_SEND_EMAIL: GMAIL_TOOL }, { groq: ["TOOL", "Ana: 500, 9 days late."] });
   try {
     const run = await startPracticeRun({ id: workflow.id, auto: true }, who);
     const gmailStep = workflow.plan.findIndex((step) => step.kind === "ai" && step.fields.uses === "gmail");
     assert.equal(run.auto.stoppedAt, gmailStep + 1);
-    assert.match(run.auto.reason, /Google/);
+    assert.match(run.auto.reason, /Connect Gmail \(send\)/);
     assert.equal(sends(composio).length, 0, "nothing was written");
     assert.equal(emailAt(workflow) > gmailStep, true);
     const resumed = await resumeRun({ runId: run.runId }, who);

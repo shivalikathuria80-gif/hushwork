@@ -29,7 +29,7 @@ export const DOC_GROUPS = [
     title: "Connections",
     pages: [
       { slug: "connections", title: "Connections overview" },
-      { slug: "connect-google", title: "Google (Gmail, Calendar, Drive, Sheets)" },
+      { slug: "connect-google", title: "Google (Calendar, Sheets)" },
       { slug: "connect-linear", title: "Linear" },
       { slug: "connect-google-workspace", title: "Google Workspace through Composio" },
       { slug: "connect-other-apps", title: "More apps through Composio" },

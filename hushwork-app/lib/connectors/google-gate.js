@@ -1,6 +1,6 @@
 // GOOGLE IS PAUSED for most people (D-054) until Google approves the Hushwork Google app. Until then Google lets only its listed test users sign in,
-// so a stranger pressing "Connect Google" would only meet an error. This gate closes Hushwork's OWN Google connection (reading Gmail, Calendar and
-// Drive, and adding Sheet rows) for everyone except the accounts named in one server setting. The Google keys stay where they are.
+// so a stranger pressing "Connect Google" would only meet an error. This gate closes Hushwork's OWN Google connection (reading Calendar and adding
+// Sheet rows; since D-061 it asks for nothing else) for everyone except the accounts named in one server setting. The Google keys stay where they are.
 // Google apps through Composio (Gmail sending, Docs, Sheets, Slides, Calendar events, Drive folders) use Composio's own Google app and are NOT gated.
 //
 // GOOGLE_ONLY_FOR (a server setting on Vercel and in .env.local, never NEXT_PUBLIC_): account ids (Supabase user ids), separated by commas.

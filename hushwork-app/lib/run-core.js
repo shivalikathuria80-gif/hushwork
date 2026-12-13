@@ -18,8 +18,6 @@ import { getApp, getConnectionsKey } from "@/lib/connectors/oauth-env";
 import { findApp } from "@/lib/connectors/app-list";
 import { loadAccess } from "@/lib/connections/store";
 import { fetchUpcomingEvents } from "@/lib/connectors/google-calendar";
-import { fetchInbox, fetchInboxText } from "@/lib/connectors/google-gmail";
-import { fetchRecentFiles } from "@/lib/connectors/google-drive";
 import { SHEETS_FAILED, appendRow, fillAnswer, parseCells, parseSheetUrl } from "@/lib/connectors/google-sheets";
 import { ANSWERS_TAG, LAST_TAG, fillActionDetails, fillAnswerText, findAnswer, findAnswers, findLastAnswer } from "@/lib/run-answer";
 import { isNothingNew, isWatchPlan } from "@/lib/watch-rules";
@@ -30,7 +28,7 @@ import { PAUSED_MESSAGE, isPaused } from "@/lib/app-controls";
 import { LINEAR_CREATE_FAILED, createIssue } from "@/lib/connectors/linear-create";
 import { getComposioKey } from "@/lib/connectors/composio-env";
 import { findComposioApp, parseAppAddress } from "@/lib/connectors/composio-apps";
-import { COMPOSIO_FAILED, runActionTool, runChannelMessages, runMailSearch, runReadTool } from "@/lib/connectors/composio";
+import { COMPOSIO_FAILED, DRIVE_NEEDS, INBOX_NEEDS, listConnected, runActionTool, runChannelMessages, runInbox, runMailSearch, runReadTool, runRecentFiles } from "@/lib/connectors/composio";
 import { EXAMPLE_NOTICE, MY_EMAIL, checkTarget, findAction, isExampleTarget, resolveTarget } from "@/lib/connectors/composio-actions";
 import { dueNote, fetchLinearIssues, issueLine } from "@/lib/connectors/linear";
 import { WATCH_SOURCES, isWatchSource } from "@/lib/app-events";
@@ -360,6 +358,16 @@ export async function linearAuthorization(supabase, userId) {
 // Google works only through the Connect button (there is no personal-key shortcut). Returns "Bearer <token>" or null.
 const GOOGLE_OFF = "Hushwork cannot reach your Google account: it is not connected, or its sign-in has expired. Open Connections and connect Google again.";
 const googleOff = (userId) => (googleOpenFor(userId) ? GOOGLE_OFF : GOOGLE_SOON); // paused for this account (lib/connectors/google-gate.js): say so, not "not connected"
+// The inbox and Drive file names come through the person's own Composio sign-ins (Gmail (send), Google Drive (folders)), not "Connect Google".
+// Returns the Composio key when that app is connected, or { error } with one plain sentence, so a step stops BEFORE anything else happens.
+async function composioFor(userId, toolkit) {
+  const key = getComposioKey();
+  if (!key) return { error: COMPOSIO_OFF };
+  const listed = await listConnected({ key, userId });
+  if (listed.error) return { error: listed.error };
+  if (!listed.accounts.some((account) => account.toolkit === toolkit)) return { error: toolkit === "gmail" ? INBOX_NEEDS : DRIVE_NEEDS };
+  return { key };
+}
 export async function googleAuthorization(supabase, userId) {
   if (!googleOpenFor(userId)) return null; // THE GATE: every Google read and write here (and the agent's look) starts with this function
   const secretKey = getConnectionsKey();
@@ -495,35 +503,40 @@ export async function approveAiStep(input, who, { auto = false } = {}) {
       },
     };
   } else if (uses === "gmail") {
-    const authorization = await googleAuthorization(supabase, user.id);
-    if (!authorization) return { error: googleOff(user.id) };
+    // The inbox is read through the person's Composio Gmail sign-in ("Connect Google" no longer asks for Gmail).
+    const ready = await composioFor(user.id, "gmail");
+    if (ready.error) return { error: ready.error };
+    const composioKey = ready.key;
     tools.gmail_latest_mail = {
       description: "Lists the latest 10 messages in the person's Gmail inbox: time, sender and subject (never the text of an email).",
       run: async () => {
-        const answer = await fetchInbox({ authorization });
+        const answer = await runInbox({ key: composioKey, userId: user.id });
         if (!answer.ok) return failed(answer.error);
         return answer.mails.length ? answer.mails.map((mail) => `${mail.time}  ${mail.from}: ${mail.subject}`).join("\n") : "The inbox is empty.";
       },
     };
   } else if (uses === "gmailtext") {
-    // The person chose "with the text of each email" in this step: the opening of the text of the 5 newest emails goes to the AI (and Groq). Read only.
-    const authorization = await googleAuthorization(supabase, user.id);
-    if (!authorization) return { error: googleOff(user.id) };
+    // The person chose "with the text of each email" in this step: the opening words of the 5 newest emails (Gmail's own preview) go to the AI (and Groq). Read only.
+    const ready = await composioFor(user.id, "gmail");
+    if (ready.error) return { error: ready.error };
+    const composioKey = ready.key;
     tools.gmail_latest_mail_with_text = {
       description: "Lists the 5 newest messages in the person's Gmail inbox: time, sender, subject and the opening of the text of each email.",
       run: async () => {
-        const answer = await fetchInboxText({ authorization });
+        const answer = await runInbox({ key: composioKey, userId: user.id, withText: true });
         if (!answer.ok) return failed(answer.error);
         return answer.mails.length ? answer.mails.map((mail) => `${mail.time}  ${mail.from}: ${mail.subject}\n${mail.text || "(no text)"}`).join("\n\n") : "The inbox is empty.";
       },
     };
   } else if (uses === "drive") {
-    const authorization = await googleAuthorization(supabase, user.id);
-    if (!authorization) return { error: googleOff(user.id) };
+    // File names are read through the person's Composio Google Drive sign-in ("Connect Google" no longer asks for Drive).
+    const ready = await composioFor(user.id, "googledrive");
+    if (ready.error) return { error: ready.error };
+    const composioKey = ready.key;
     tools.drive_recent_files = {
       description: "Lists the 10 files in the person's Google Drive that changed most recently: time, kind and name (never what is inside a file).",
       run: async () => {
-        const answer = await fetchRecentFiles({ authorization });
+        const answer = await runRecentFiles({ key: composioKey, userId: user.id });
         if (!answer.ok) return failed(answer.error);
         return answer.files.length ? answer.files.map((file) => `${file.time}  ${file.kind}: ${file.name}`).join("\n") : "There are no files.";
       },
@@ -598,23 +611,24 @@ export async function approveCalendarLookup(input, who, { auto = false } = {}) {
   return saveLiveRun(supabase, run, { ...step, status: "done", outcome: outcome.slice(0, 4000) });
 }
 
-// The "Approve and look at my inbox" button. READ-ONLY (the permission Google gave cannot send, change or delete mail, and
-// lib/connectors/google-gmail.js only sends GET requests for sender, subject and time). Only a Look something up step set to
+// The "Approve and look at my inbox" button. READ-ONLY: the inbox is read through the person's Composio Gmail sign-in with one
+// read-only search tool (runInbox in lib/connectors/composio.js keeps only sender, subject and time). Only a Look something up step set to
 // Inbox qualifies. Mail subjects are saved in the person's own run, so they are private to the person like any other run.
 export async function approveGmailLookup(input, who, { auto = false } = {}) {
   const { user, supabase } = who;
   const loaded = await loadPracticeStep(supabase, user, input, isGmailLookup);
   if (loaded.error) return loaded;
   const { run, step } = loaded;
-  const authorization = await googleAuthorization(supabase, user.id);
-  if (!authorization) return { error: googleOff(user.id) };
+  const ready = await composioFor(user.id, "gmail");
+  if (ready.error) return { error: ready.error };
+  const composioKey = ready.key;
 
   const now = Date.now();
   const tooMany = limitError(gmailLimits(), user.id, now, "inbox lookups", auto);
   if (tooMany) return { error: tooMany };
   spendSlot(gmailLimits(), user.id, now, auto);
 
-  const answer = await fetchInbox({ authorization });
+  const answer = await runInbox({ key: composioKey, userId: user.id });
   if (!answer.ok) return { error: answer.error };
   const outcome = answer.mails.length
     ? await withSummary({ supabase, userId: user.id, auto, appName: "Gmail", header: `The latest ${answer.mails.length} ${answer.mails.length === 1 ? "message" : "messages"} in your inbox (senders, subjects and times only; the text inside each email was not read):`, list: mailLines(answer.mails), note: step.fields.what, goal: "The person asked Gmail for the latest messages in their inbox. Only the sender, subject and time of each message were read, never the text inside, so judge only from those. Summarise who wrote and what each message seems to be about, say which ones probably need an answer first and why, and say clearly that you only saw senders and subjects." })
@@ -622,22 +636,23 @@ export async function approveGmailLookup(input, who, { auto = false } = {}) {
   return saveLiveRun(supabase, run, { ...step, status: "done", outcome: outcome.slice(0, 4000) });
 }
 
-// The "Approve and look at my files" button. READ-ONLY (the permission Google gave only sees file names and details, and
-// lib/connectors/google-drive.js only sends one GET request). Only a Look something up step set to Files qualifies.
+// The "Approve and look at my files" button. READ-ONLY: file names are read through the person's Composio Google Drive sign-in with
+// one read-only list tool (runRecentFiles in lib/connectors/composio.js keeps only name, kind and time). Only a Look something up step set to Files qualifies.
 export async function approveDriveLookup(input, who, { auto = false } = {}) {
   const { user, supabase } = who;
   const loaded = await loadPracticeStep(supabase, user, input, isDriveLookup);
   if (loaded.error) return loaded;
   const { run, step } = loaded;
-  const authorization = await googleAuthorization(supabase, user.id);
-  if (!authorization) return { error: googleOff(user.id) };
+  const ready = await composioFor(user.id, "googledrive");
+  if (ready.error) return { error: ready.error };
+  const composioKey = ready.key;
 
   const now = Date.now();
   const tooMany = limitError(driveLimits(), user.id, now, "file lookups", auto);
   if (tooMany) return { error: tooMany };
   spendSlot(driveLimits(), user.id, now, auto);
 
-  const answer = await fetchRecentFiles({ authorization });
+  const answer = await runRecentFiles({ key: composioKey, userId: user.id });
   if (!answer.ok) return { error: answer.error };
   const outcome = answer.files.length
     ? await withSummary({ supabase, userId: user.id, auto, appName: "Google Drive", header: `The ${answer.files.length} ${answer.files.length === 1 ? "file" : "files"} you changed most recently (names, kinds and times only; nothing inside a file was read):`, list: fileLines(answer.files), note: step.fields.what, goal: "The person asked Google Drive for the files they changed most recently. Only the name, kind and time of each file were read, never what is inside. Summarise what they seem to have worked on lately judging from the names, group them by kind or topic, and say clearly that you only saw names." })
