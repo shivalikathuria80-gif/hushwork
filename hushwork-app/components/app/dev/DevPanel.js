@@ -7,7 +7,8 @@ import { Btn } from "../../ui";
 import { Icon } from "../../icons";
 import PluginTokens from "../PluginTokens";
 import ErrorWatch from "./ErrorWatch";
-import { Dot, Panel, PanelHead, Problem, ago, call, field, mono } from "./bits";
+import { Dot, NoteText, Panel, PanelHead, Problem, ago, call, field, mono } from "./bits";
+import DeployWatch from "./DeployWatch";
 import { addDevRepo, clearDevLog, draftPullNotes, draftRelease, emailStandupNow, listDevPulls, makeStandupNow, postPullReview, postRelease, removeDevRepo, removeServiceKey, saveServiceKey, saveStandup } from "@/lib/actions/dev";
 
 // The developer panel (/app/dev), laid out like the developer tools people already know (GitHub, Linear, Vercel): a status strip, tabs along the top,
@@ -20,12 +21,9 @@ const TABS = [
   { id: "releases", label: "Release notes", icon: "Tags" },
   { id: "standup", label: "Standup", icon: "Sunrise" },
   { id: "errors", label: "Errors", icon: "CircleAlert" },
-  { id: "deploys", label: "Deploys", icon: "Zap", phase: 4 },
+  { id: "deploys", label: "Deploys", icon: "Zap" },
   { id: "keys", label: "API keys", icon: "Key" },
 ];
-const SOON = {
-  deploys: { title: "Deploy watch", body: "After each Vercel deploy, opens your site's key pages and checks they load, flags a failed build or a broken page, and writes a changelog from the commits since the last deploy.", needs: "A Vercel key in API keys." },
-};
 const RISK = { low: "bg-success", medium: "bg-warning", high: "bg-error" };
 
 function StatusStrip({ github, aiOn, repos, week, keys }) {
@@ -64,7 +62,6 @@ function Tabs({ tab, setTab, counts }) {
             className={`relative flex h-11 shrink-0 items-center gap-2 px-3 text-[14px] transition-colors duration-120 ${active ? "font-medium text-ink" : "text-mute hover:text-ink"}`}
           >
             <Icon name={one.icon} size={15} />{one.label}
-            {one.phase && <span className="rounded-md border border-line px-1.5 font-mono text-[10px] uppercase text-mute">Soon</span>}
             {counts[one.id] ? <span className="rounded-md bg-raised px-1.5 font-mono text-[11px] text-mute">{counts[one.id]}</span> : null}
             {active && <motion.span layoutId="dev-tab-line" className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
           </button>
@@ -76,7 +73,7 @@ function Tabs({ tab, setTab, counts }) {
 
 // ---- Overview ---------------------------------------------------------------------------------------------------------------------------------------------------
 
-function Overview({ log, setTab, github, repos, setup, standupOn, sentryOn }) {
+function Overview({ log, setTab, github, repos, setup, standupOn, sentryOn, vercelOn }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
@@ -87,6 +84,7 @@ function Overview({ log, setTab, github, repos, setup, standupOn, sentryOn }) {
     { done: log.length > 0, text: "Draft and post your first review notes", tab: "pulls" },
     { done: standupOn, text: "Turn on the weekday standup", tab: "standup" },
     { done: sentryOn, text: "Add a Sentry key to watch errors", tab: "keys" },
+    { done: vercelOn, text: "Add a Vercel key to watch deploys", tab: "keys" },
   ];
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
@@ -102,14 +100,6 @@ function Overview({ log, setTab, github, repos, setup, standupOn, sentryOn }) {
             </li>
           ))}
         </ol>
-        <div className="border-t border-line px-4 py-3">
-          <p className={mono}>Coming next</p>
-          <ul className="mt-2 space-y-1.5 text-[13px] text-mute">
-            {TABS.filter((one) => one.phase).map((one) => (
-              <li key={one.id} className="flex items-center gap-2"><Icon name={one.icon} size={14} /> Phase {one.phase}: {SOON[one.id].title}</li>
-            ))}
-          </ul>
-        </div>
       </Panel>
       <Panel>
         <PanelHead
@@ -439,42 +429,6 @@ function Releases({ repos, setup, repo, setRepo }) {
 // ---- Daily dev standup (phase 2) ------------------------------------------------------------------------------------------------------------------------------
 
 // A small, safe Markdown reader for the AI's note: headings, bullets, **bold** and `code`. Never uses innerHTML.
-function inline(text) {
-  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean).map((piece, index) => {
-    if (piece.startsWith("**") && piece.endsWith("**")) return <strong key={index}>{piece.slice(2, -2)}</strong>;
-    if (piece.startsWith("`") && piece.endsWith("`")) return <code key={index} className="rounded bg-raised px-1 font-mono text-[12px]">{piece.slice(1, -1)}</code>;
-    return piece;
-  });
-}
-function NoteText({ text }) {
-  const blocks = [];
-  let list = null;
-  text.split("\n").forEach((raw, index) => {
-    const lineText = raw.trimEnd();
-    const bullet = /^\s*[-*]\s+(.*)$/.exec(lineText);
-    const heading = /^#{1,4}\s+(.*)$/.exec(lineText) ?? /^\*\*([^*]+)\*\*:?$/.exec(lineText.trim());
-    if (bullet) {
-      if (!list) { list = []; blocks.push({ list }); }
-      list.push(bullet[1]);
-      return;
-    }
-    list = null;
-    if (!lineText.trim()) return;
-    blocks.push(heading ? { heading: heading[1], key: index } : { text: lineText, key: index });
-  });
-  return (
-    <div className="space-y-2 text-[14px] leading-relaxed">
-      {blocks.map((block, index) => block.list ? (
-        <ul key={index} className="space-y-1">{block.list.map((item, i) => <li key={i} className="flex gap-2"><span aria-hidden="true" className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-accent-text" />{<span>{inline(item)}</span>}</li>)}</ul>
-      ) : block.heading ? (
-        <p key={index} className={`${mono} pt-2`}>{block.heading}</p>
-      ) : (
-        <p key={index}>{inline(block.text)}</p>
-      ))}
-    </div>
-  );
-}
-
 const HOURS = [6, 7, 8, 9, 10, 11];
 const hourLabel = (hour) => new Date(Date.UTC(2026, 0, 1, hour)).toLocaleTimeString(undefined, { hour: "numeric", timeZone: "UTC" });
 const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
@@ -631,23 +585,7 @@ function Standup({ standup, repos, github, setTab }) {
   );
 }
 
-// ---- Coming next, keys ------------------------------------------------------------------------------------------------------------------------------------------
-
-function Soon({ id, keys, setTab }) {
-  const soon = SOON[id];
-  const phase = TABS.find((one) => one.id === id).phase;
-  const key = keys.find((one) => one.phase === phase);
-  return (
-    <Panel className="relative overflow-hidden p-6">
-      <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-accent opacity-15 blur-3xl" />
-      <p className={mono}>Phase {phase} · coming next</p>
-      <h2 className="mt-2 text-[22px] font-semibold tracking-tight">{soon.title}</h2>
-      <p className="mt-2 max-w-[62ch] text-[15px] text-mute">{soon.body}</p>
-      <p className="mt-4 flex items-center gap-2 text-[14px]"><Icon name="Key" size={15} className="text-accent-text" />Needs: {soon.needs}</p>
-      {key && <p className="mt-1 flex items-center gap-2 text-[14px]"><Dot tone={key.last4 ? "good" : "mute"} />{key.last4 ? `${key.name} key saved (ends in ${key.last4})` : `No ${key.name} key yet`} <button type="button" onClick={() => setTab("keys")} className="text-accent-text hover:underline">API keys</button></p>}
-    </Panel>
-  );
-}
+// ---- Keys ------------------------------------------------------------------------------------------------------------------------------------------------------
 
 function ServiceKey({ entry }) {
   const router = useRouter();
@@ -673,7 +611,7 @@ function ServiceKey({ entry }) {
       <div className="flex flex-wrap items-center gap-3">
         <span className="grid h-8 w-8 place-items-center rounded-lg border border-line bg-raised"><Icon name={entry.icon} size={15} /></span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-medium">{entry.name} <span className="ml-1 rounded-md border border-line px-1.5 font-mono text-[10px] uppercase text-mute">Phase {entry.phase}</span></span>
+          <span className="block text-[14px] font-medium">{entry.name} <span className="ml-1 rounded-md border border-line px-1.5 font-mono text-[10px] uppercase text-mute">{{ 2: "Standup", 3: "Errors", 4: "Deploys" }[entry.phase]}</span></span>
           <span className="block font-mono text-[12px] text-mute">{entry.last4 ? `••••••••${entry.last4} · saved ${ago(entry.savedAt)} ago` : "not set"}</span>
         </span>
         {entry.last4 && <Btn variant="ghost" size="sm" icon="Trash" loading={pending && !open} onClick={remove}>Remove</Btn>}
@@ -705,7 +643,7 @@ function Keys({ keys, tokens, endpoint, setup }) {
         </div>
       </Panel>
       <Panel>
-        <PanelHead title="Service keys" sub="Your own keys for the tools in the next phases. GitHub uses your Composio connection instead." />
+        <PanelHead title="Service keys" sub="Your own keys for the Standup, Errors and Deploys tabs. Hushwork only reads with them. GitHub uses your Composio connection instead." />
         {setup ? <div className="p-4"><SetupNote inline /></div> : <ul className="divide-y divide-line">{keys.map((entry) => <ServiceKey key={entry.id} entry={entry} />)}</ul>}
       </Panel>
     </div>
@@ -734,12 +672,12 @@ export default function DevPanel({ setup, github, aiOn, endpoint, repos, keys, l
       <StatusStrip github={github} aiOn={aiOn} repos={repos} week={week} keys={keys} />
       <Tabs tab={tab} setTab={setTab} counts={{ overview: log.length || 0, pulls: repos.length || 0 }} />
       <div role="tabpanel" id={`dev-${tab}`} aria-labelledby={`dev-tab-${tab}`} className="mt-5">
-        {tab === "overview" && <Overview log={log} setTab={setTab} github={github} repos={repos} setup={setup} standupOn={Boolean(standup?.settings?.enabled)} sentryOn={keys.some((key) => key.id === "sentry" && key.last4)} />}
+        {tab === "overview" && <Overview log={log} setTab={setTab} github={github} repos={repos} setup={setup} standupOn={Boolean(standup?.settings?.enabled)} sentryOn={keys.some((key) => key.id === "sentry" && key.last4)} vercelOn={keys.some((key) => key.id === "vercel" && key.last4)} />}
         {tab === "standup" && <Standup standup={standup} repos={repos} github={github} setTab={setTab} />}
         {tab === "pulls" && <PullRequests repos={repos} setup={setup} github={github} repo={repo} setRepo={setRepo} />}
         {tab === "releases" && <Releases repos={repos} setup={setup} repo={repo} setRepo={setRepo} />}
         {tab === "errors" && <ErrorWatch keys={keys} repos={repos} setTab={setTab} />}
-        {SOON[tab] && <Soon id={tab} keys={keys} setTab={setTab} />}
+        {tab === "deploys" && <DeployWatch keys={keys} setTab={setTab} />}
         {tab === "keys" && <Keys keys={keys} tokens={tokens} endpoint={endpoint} setup={setup} />}
       </div>
     </div>

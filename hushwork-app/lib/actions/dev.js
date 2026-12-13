@@ -12,9 +12,10 @@ import { runActionTool, runDevTool } from "@/lib/connectors/composio";
 import { checkTarget, findAction } from "@/lib/connectors/composio-actions";
 import { takeDbSlot } from "@/lib/db-limits";
 import { looksSensitive } from "@/lib/ai/plan";
-import { DEV_AI_LIMITS, draftReleaseNotes, explainError, summarizePull } from "@/lib/ai/dev";
+import { DEV_AI_LIMITS, draftReleaseNotes, explainBuild, explainError, summarizePull, writeChangelog } from "@/lib/ai/dev";
 import { KEYS_SETUP, MAX_REPOS, NO_TABLE, checkKey, checkRepo, findService, openKey, sealKey } from "@/lib/dev/keys";
 import { errorFacts, issueBody, listSentryIssues, loadSentryIssue } from "@/lib/dev/sentry";
+import { changelogFacts, checkPages, checkPaths, listVercelProjects, loadBuildLog, loadVercelProject } from "@/lib/dev/vercel";
 import { makeStandup, emailStandup } from "@/lib/dev/standup-run";
 import { STANDUP_SETUP, cleanHour, nextStandupAt } from "@/lib/dev/standup";
 import { cleanOffset } from "@/lib/agent/brain";
@@ -297,14 +298,17 @@ export async function emailStandupNow(input) {
 // person presses Create issue after reading the exact title and text (through the same "Create a GitHub issue" action workflows use).
 
 const NO_SENTRY = "Save a Sentry key on the API keys tab first (scopes project:read and event:read).";
-async function sentryKey(supabase, userId) {
+const NO_VERCEL = "Save a Vercel key on the API keys tab first (made for the team that owns the site).";
+// The person's own saved key for `service`, opened. Returns { key } or { error }.
+async function serviceKey(supabase, userId, service, missing) {
   const secret = getConnectionsKey();
   if (!parseKey(secret)) return { error: "Keys cannot be read yet: the server's connections key setting is missing." };
-  const { data, error } = await supabase.from("dev_keys").select("key_enc").eq("user_id", userId).eq("service", "sentry").limit(1);
+  const { data, error } = await supabase.from("dev_keys").select("key_enc").eq("user_id", userId).eq("service", service).limit(1);
   if (error) return { error: NO_TABLE.has(error.code) ? KEYS_SETUP : "Could not read your keys. Try again." };
   const key = data?.[0] ? openKey(data[0], secret) : "";
-  return key ? { key } : { error: NO_SENTRY };
+  return key ? { key } : { error: missing };
 }
+const sentryKey = (supabase, userId) => serviceKey(supabase, userId, "sentry", NO_SENTRY);
 
 export async function listDevErrors() {
   const user = await requireUser();
@@ -384,4 +388,106 @@ export async function postErrorIssue(input) {
   const url = String(made.link || made.text || "").match(/https:\/\/github\.com\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/issues\/\d+/)?.[0] ?? `https://github.com/${found.repo}/issues`;
   console.log("dev-error-issue posted");
   return { ok: true, url };
+}
+
+// ---- Deploy watch (phase 4) -------------------------------------------------------------------------------------------------------------------------------------
+// Reads Vercel with the person's own Vercel key. Checking pages opens only hosts Vercel lists for that project. Explaining a failed build and writing
+// a changelog ask the AI once each. Nothing is posted anywhere and nothing changes in Vercel.
+
+const idText = (value) => (typeof value === "string" ? value : "");
+export async function listDeployProjects() {
+  const user = await requireUser();
+  const found = await serviceKey(await createClient(), user.id, "vercel", NO_VERCEL);
+  if (found.error) return { error: found.error, needsKey: found.error === NO_VERCEL };
+  const listed = await listVercelProjects({ key: found.key });
+  console.log(`dev-deploy-projects ${listed.ok ? `ok n=${listed.projects.length}` : "failed"}`);
+  return listed.ok ? { ok: true, projects: listed.projects } : { error: listed.error };
+}
+
+export async function loadDeploys(input) {
+  const user = await requireUser();
+  const found = await serviceKey(await createClient(), user.id, "vercel", NO_VERCEL);
+  if (found.error) return { error: found.error };
+  const loaded = await loadVercelProject({ key: found.key, projectId: idText(input?.projectId), teamId: idText(input?.teamId) });
+  if (!loaded.ok) return { error: loaded.error };
+  return { ok: true, deployments: loaded.deployments, domains: loaded.domains, at: new Date().toISOString() };
+}
+
+export async function explainDeployFailure(input) {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const found = await serviceKey(supabase, user.id, "vercel", NO_VERCEL);
+  if (found.error) return { error: found.error };
+  const groqKey = getGroqKey();
+  if (!groqKey) return { error: SAY.off };
+  const teamId = idText(input?.teamId);
+  const log = await loadBuildLog({ key: found.key, deploymentId: idText(input?.deploymentId), teamId });
+  if (!log.ok) return { error: log.error };
+  const lines = log.lines.filter((one) => !looksSensitive(one));
+  if (!lines.length) return { error: "The build log was empty, so there is nothing to explain. Open it on Vercel." };
+  const slot = await takeDbSlot(supabase, "ai_dev", DEV_AI_LIMITS.perUserMinute, DEV_AI_LIMITS.perUserDay);
+  if (!slot.ok) return { error: SAY[slot.why] };
+  const commit = typeof input?.commit === "string" ? input.commit.replace(/\s+/g, " ").slice(0, 160) : "";
+  const explained = await explainBuild({ lines, commit, groqKey });
+  console.log(`dev-build-explain ${explained.ok ? "ok" : `failed why=${explained.why}`}`);
+  if (!explained.ok) return { error: SAY[explained.why] ?? "The AI could not read this build log. Try again." };
+  return { ok: true, lines, cause: explained.cause, fix: explained.fix, headline: explained.headline };
+}
+
+export async function checkDeployPages(input) {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const found = await serviceKey(supabase, user.id, "vercel", NO_VERCEL);
+  if (found.error) return { error: found.error };
+  const paths = checkPaths(input?.paths);
+  if (paths.error) return { error: paths.error };
+  const slot = await takeDbSlot(supabase, "dev_check", 6, 200);
+  if (!slot.ok) return { error: "That is a lot of page checks. Wait a minute and try again." };
+  const loaded = await loadVercelProject({ key: found.key, projectId: idText(input?.projectId), teamId: idText(input?.teamId) });
+  if (!loaded.ok) return { error: loaded.error };
+  const allowed = [...loaded.domains, ...loaded.deployments.map((one) => one.url).filter(Boolean)];
+  const host = idText(input?.host).toLowerCase() || loaded.domains[0] || loaded.deployments.find((one) => one.production && one.state === "READY")?.url || "";
+  if (!host) return { error: "This project has no live site to check yet." };
+  const checked = await checkPages({ host, allowed, paths: paths.value });
+  console.log(`dev-page-check ${checked.ok ? `ok bad=${checked.results.filter((one) => !one.ok).length}` : "refused"}`);
+  return checked.ok ? { ok: true, host, results: checked.results, at: new Date().toISOString() } : { error: checked.error };
+}
+
+export async function deployChangelog(input) {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const found = await serviceKey(supabase, user.id, "vercel", NO_VERCEL);
+  if (found.error) return { error: found.error };
+  const groqKey = getGroqKey();
+  if (!groqKey) return { error: SAY.off };
+  const loaded = await loadVercelProject({ key: found.key, projectId: idText(input?.projectId), teamId: idText(input?.teamId) });
+  if (!loaded.ok) return { error: loaded.error };
+  const list = loaded.deployments;
+  const at = list.findIndex((one) => one.id === idText(input?.deploymentId));
+  if (at === -1) return { error: "That deploy is no longer in the newest 20." };
+  const deploy = list[at];
+  const previous = list.slice(at + 1).find((one) => one.production === deploy.production && one.state === "READY") ?? null;
+  // Commits: from GitHub when the repository is watched, else the commits of the deploys in between.
+  let commits = [];
+  const run = github(user.id);
+  const repo = checkRepo(deploy.repo);
+  if (run && repo.value && previous?.created) {
+    const watchedRow = await supabase.from("dev_repos").select("repo").eq("user_id", user.id).eq("repo", repo.value).limit(1);
+    if (watchedRow.data?.length) {
+      const got = await listRecentCommits({ run, repo: repo.value, sinceIso: previous.created });
+      if (got.ok) commits = got.commits.filter((one) => !one.at || Date.parse(one.at) <= Date.parse(deploy.created ?? "") + 60_000);
+    }
+  }
+  if (!commits.length) {
+    const until = previous ? list.indexOf(previous) : list.length;
+    commits = list.slice(at, until).filter((one) => one.sha && one.message).map((one) => ({ sha: one.sha, message: one.message, author: one.author }));
+  }
+  const facts = changelogFacts({ deploy, previous, commits });
+  if (looksSensitive(facts)) return { error: "These commit messages look like they hold a password or key, so they were not sent to the AI." };
+  const slot = await takeDbSlot(supabase, "ai_dev", DEV_AI_LIMITS.perUserMinute, DEV_AI_LIMITS.perUserDay);
+  if (!slot.ok) return { error: SAY[slot.why] };
+  const written = await writeChangelog({ facts, groqKey });
+  console.log(`dev-changelog ${written.ok ? "ok" : `failed why=${written.why}`}`);
+  if (!written.ok) return { error: SAY[written.why] ?? "The AI could not write the changelog. Try again." };
+  return { ok: true, changelog: written.changelog, title: written.title, commits: commits.length };
 }

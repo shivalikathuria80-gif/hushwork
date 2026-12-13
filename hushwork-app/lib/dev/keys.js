@@ -20,9 +20,9 @@ export const SERVICES = [
     makeUrl: "https://sentry.io/settings/account/api/auth-tokens/",
   },
   {
-    id: "vercel", name: "Vercel", icon: "Zap", ready: false, phase: 4,
+    id: "vercel", name: "Vercel", icon: "Zap", ready: true, phase: 4,
     shape: /^[A-Za-z0-9_-]{20,100}$/,
-    help: "Vercel > Account settings > Tokens, scoped to the team that owns the site. Used by deploy watch (phase 4).",
+    help: "Vercel > Account settings > Tokens, scoped to the team that owns the site. Used by the Deploys tab: Hushwork only reads, it never changes anything in Vercel.",
     makeUrl: "https://vercel.com/account/settings/tokens",
   },
 ];

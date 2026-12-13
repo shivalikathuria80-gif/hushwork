@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { animate, createTimer, remove, spring, stagger } from "animejs";
+import { brand, fit, withAlpha } from "./canvasKit";
 
 // The Errors tab's interactive scene: an HTML canvas "constellation" of the person's Sentry errors. Each kind of error (TypeError, ChunkLoadError...)
 // is a star hub; each error is a dot around its hub, bigger the more often it happened, coloured by level (red error, amber warning, violet info).
@@ -10,17 +11,6 @@ import { animate, createTimer, remove, spring, stagger } from "animejs";
 // All colours come from the page's own brand colour settings (so light and dark follow the theme). Reduce motion or the motion pause: no drifting,
 // no entrance, drawn once on each change. The list beside it does the same job with a keyboard, so the canvas itself is only a picture for readers.
 
-const css = (name, fallback) => {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
-};
-const withAlpha = (color, alpha) => {
-  const hex = color.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
-  if (!hex) return color;
-  const full = hex.length === 3 ? hex.split("").map((c) => c + c).join("") : hex;
-  const n = Number.parseInt(full, 16);
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
-};
 const sizeOf = (count) => Math.max(4, Math.min(22, 4 + 3.1 * Math.log2(1 + count)));
 const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n));
 
@@ -64,9 +54,7 @@ export default function ErrorMap({ issues, selected, focusKind, onSelect, still 
     const ctx = canvas?.getContext("2d");
     if (!host || !ctx) return;
     const s = { w: 1, h: 1, hubs: [], nodes: [], waves: [], ring: { v: 0 }, t: 0, still: true, selected: null, focus: null, hover: null, colors: {} };
-    const paint = () => {
-      s.colors = { accent: css("--accent", "#7c3aed"), error: css("--error", "#dc2626"), warning: css("--warning", "#d97706"), ink: css("--ink", "#18181b"), mute: css("--mute", "#71717a"), line: css("--line", "#e4e4e7") };
-    };
+    const paint = () => { s.colors = brand(); };
     paint();
     const tone = (issue) => (issue.level === "fatal" || issue.level === "error" ? s.colors.error : issue.level === "warning" ? s.colors.warning : s.colors.accent);
 
@@ -162,12 +150,7 @@ export default function ErrorMap({ issues, selected, focusKind, onSelect, still 
     };
 
     const resize = () => {
-      const w = host.clientWidth || 1;
-      const h = host.clientHeight || 1;
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.round(w * ratio);
-      canvas.height = Math.round(h * ratio);
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const { w, h } = fit(canvas, ctx, host);
       s.w = w;
       s.h = h;
       if (s.issues) place(s.issues, false);

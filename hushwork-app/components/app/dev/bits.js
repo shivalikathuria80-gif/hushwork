@@ -61,3 +61,41 @@ export function PanelHead({ title, right, sub }) {
   );
 }
 
+
+// Safe, small Markdown for AI notes (headings, bullets, **bold**, `code`): no HTML is ever injected.
+function inline(text) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean).map((piece, index) => {
+    if (piece.startsWith("**") && piece.endsWith("**")) return <strong key={index}>{piece.slice(2, -2)}</strong>;
+    if (piece.startsWith("`") && piece.endsWith("`")) return <code key={index} className="rounded bg-raised px-1 font-mono text-[12px]">{piece.slice(1, -1)}</code>;
+    return piece;
+  });
+}
+export function NoteText({ text }) {
+  const blocks = [];
+  let list = null;
+  text.split("\n").forEach((raw, index) => {
+    const lineText = raw.trimEnd();
+    const bullet = /^\s*[-*]\s+(.*)$/.exec(lineText);
+    const heading = /^#{1,4}\s+(.*)$/.exec(lineText) ?? /^\*\*([^*]+)\*\*:?$/.exec(lineText.trim());
+    if (bullet) {
+      if (!list) { list = []; blocks.push({ list }); }
+      list.push(bullet[1]);
+      return;
+    }
+    list = null;
+    if (!lineText.trim()) return;
+    blocks.push(heading ? { heading: heading[1], key: index } : { text: lineText, key: index });
+  });
+  return (
+    <div className="space-y-2 text-[14px] leading-relaxed">
+      {blocks.map((block, index) => block.list ? (
+        <ul key={index} className="space-y-1">{block.list.map((item, i) => <li key={i} className="flex gap-2"><span aria-hidden="true" className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-accent-text" />{<span>{inline(item)}</span>}</li>)}</ul>
+      ) : block.heading ? (
+        <p key={index} className={`${mono} pt-2`}>{block.heading}</p>
+      ) : (
+        <p key={index}>{inline(block.text)}</p>
+      ))}
+    </div>
+  );
+}
+
