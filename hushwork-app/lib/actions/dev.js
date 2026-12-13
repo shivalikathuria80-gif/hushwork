@@ -15,6 +15,7 @@ import { looksSensitive } from "@/lib/ai/plan";
 import { DEV_AI_LIMITS, draftReleaseNotes, explainBuild, explainError, summarizePull, writeChangelog } from "@/lib/ai/dev";
 import { KEYS_SETUP, MAX_REPOS, NO_TABLE, checkKey, checkRepo, findService, openKey, sealKey } from "@/lib/dev/keys";
 import { errorFacts, issueBody, listSentryIssues, loadSentryIssue } from "@/lib/dev/sentry";
+import { ALERTS_SETUP } from "@/lib/dev/alerts";
 import { changelogFacts, checkPages, checkPaths, listVercelProjects, loadBuildLog, loadVercelProject } from "@/lib/dev/vercel";
 import { makeStandup, emailStandup } from "@/lib/dev/standup-run";
 import { STANDUP_SETUP, cleanHour, nextStandupAt } from "@/lib/dev/standup";
@@ -490,4 +491,44 @@ export async function deployChangelog(input) {
   console.log(`dev-changelog ${written.ok ? "ok" : `failed why=${written.why}`}`);
   if (!written.ok) return { error: SAY[written.why] ?? "The AI could not write the changelog. Try again." };
   return { ok: true, changelog: written.changelog, title: written.title, commits: commits.length };
+}
+
+// ---- Watch alerts -----------------------------------------------------------------------------------------------------------------------------------------------
+// What the clock watches while the panel is closed (lib/dev/alerts-run.js), and how the person is told: a push to their own browsers and/or an
+// email to their own address. Saving turns the first look on at the next clock tick; that first look only takes note, it never alerts.
+
+const plainId = (value) => (typeof value === "string" && /^[A-Za-z0-9_-]{0,64}$/.test(value) ? value : null);
+export async function saveAlerts(input) {
+  const user = await requireUser();
+  const projectId = plainId(input?.projectId ?? "");
+  const teamId = plainId(input?.teamId ?? "");
+  if (projectId === null || teamId === null) return { error: "Pick the project again." };
+  const paths = checkPaths(input?.paths);
+  if (paths.error) return { error: paths.error };
+  const values = {
+    enabled: input?.enabled === true,
+    sentry: input?.sentry === true,
+    vercel: input?.vercel === true && Boolean(projectId),
+    project_id: projectId,
+    team_id: teamId,
+    project_name: typeof input?.projectName === "string" ? input.projectName.replace(/\s+/g, " ").trim().slice(0, 100) : "",
+    paths: paths.value.join(" "),
+    push: input?.push === true,
+    email: input?.email === true,
+    next_at: input?.enabled === true ? new Date().toISOString() : null,
+  };
+  if (values.enabled && !values.sentry && !values.vercel) return { error: "Pick at least one thing to watch: Sentry errors or Vercel deploys (with a project)." };
+  if (values.enabled && !values.push && !values.email) return { error: "Pick how to tell you: a push notification, an email, or both." };
+  const supabase = await createClient();
+  const found = await supabase.from("dev_alerts").select("id").eq("user_id", user.id).limit(1);
+  if (found.error) return { error: NO_TABLE.has(found.error.code) ? ALERTS_SETUP : "Could not save it. Try again." };
+  const { error } = found.data?.length
+    ? await supabase.from("dev_alerts").update(values).eq("user_id", user.id)
+    : await supabase.from("dev_alerts").insert(values);
+  if (error) {
+    console.error("saving alerts failed:", error.code);
+    return { error: "Could not save it. Try again." };
+  }
+  revalidatePath(PAGE);
+  return { ok: true };
 }

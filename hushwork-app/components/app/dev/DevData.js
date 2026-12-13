@@ -37,7 +37,7 @@ export default async function DevData() {
   const user = await requireUser(); // outside try/catch on purpose: a signed-out visitor is redirected
   const now = clock();
   const supabase = await createClient();
-  const [repos, keys, log, tokens, github, ai, standup, notes, linearLinked] = await Promise.all([
+  const [repos, keys, log, tokens, github, ai, standup, notes, linearLinked, alerts, browsers] = await Promise.all([
     supabase.from("dev_repos").select("id, repo, created_at").eq("user_id", user.id).order("created_at", { ascending: true }).limit(20),
     supabase.from("dev_keys").select("service, last4, created_at").eq("user_id", user.id).limit(10),
     supabase.from("dev_log").select("id, kind, repo, ref, title, url, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(40),
@@ -47,6 +47,8 @@ export default async function DevData() {
     supabase.from("dev_standup").select("enabled, hour, email, tz_offset, next_at").eq("user_id", user.id).limit(1),
     supabase.from("dev_standup_notes").select("id, headline, note, counts, source, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(7),
     linearAuthorization(supabase, user.id).then(Boolean).catch(() => false),
+    supabase.from("dev_alerts").select("enabled, sentry, vercel, project_id, team_id, project_name, paths, push, email, recent, next_at").eq("user_id", user.id).limit(1),
+    supabase.from("push_subscriptions").select("id", { count: "exact", head: true }).eq("user_id", user.id),
   ]);
   const standupSetup = [standup, notes].some((one) => one.error && NO_TABLE.has(one.error.code));
   const count = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
@@ -79,6 +81,12 @@ export default async function DevData() {
         settings: standup.data?.[0] ? { enabled: standup.data[0].enabled === true, hour: Number(standup.data[0].hour) || 9, email: standup.data[0].email === true, nextAt: standup.data[0].next_at ?? null } : null,
         notes: (notes.data ?? []).map((row) => ({ id: String(row.id), headline: text(row.headline), note: text(row.note), source: text(row.source), at: row.created_at, counts: { commits: count(row.counts?.commits), pulls: count(row.counts?.pulls), failing: count(row.counts?.failing), linear: count(row.counts?.linear) } })),
         linear: linearLinked ? "connected" : (keys.data ?? []).some((row) => row.service === "linear") ? "key" : "none",
+      }}
+      alerts={{
+        setup: Boolean(alerts.error && NO_TABLE.has(alerts.error.code)),
+        settings: alerts.data?.[0] ? { enabled: alerts.data[0].enabled === true, sentry: alerts.data[0].sentry === true, vercel: alerts.data[0].vercel === true, projectId: text(alerts.data[0].project_id), teamId: text(alerts.data[0].team_id), projectName: text(alerts.data[0].project_name), paths: text(alerts.data[0].paths) || "/", push: alerts.data[0].push === true, email: alerts.data[0].email === true, nextAt: alerts.data[0].next_at ?? null } : null,
+        recent: (Array.isArray(alerts.data?.[0]?.recent) ? alerts.data[0].recent : []).slice(0, 20).map((one) => ({ kind: text(one?.kind), title: text(one?.title), text: text(one?.text), link: /^https:\/\//.test(text(one?.link)) ? text(one.link) : "", tab: text(one?.tab), at: text(one?.at) })),
+        browsers: browsers.count ?? 0,
       }}
       week={(log.data ?? []).filter((row) => now - Date.parse(row.created_at) < 7 * 86_400_000).length}
       tokens={tokens.error ? null : (tokens.data ?? []).map((row) => ({ id: String(row.id), name: text(row.name), prefix: text(row.prefix), createdAt: row.created_at, lastUsedAt: row.last_used_at }))}

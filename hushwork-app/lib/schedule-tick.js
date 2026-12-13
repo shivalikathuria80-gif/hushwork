@@ -19,6 +19,7 @@ import { runDigests, pushKeysFromEnv } from "@/lib/approve-notify";
 import { runActionTool } from "@/lib/connectors/composio";
 import { getComposioKey } from "@/lib/connectors/composio-env";
 import { runDueStandups } from "@/lib/dev/standup-run";
+import { runDueAlerts } from "@/lib/dev/alerts-run";
 
 // What the clock calls (app/api/cron/tick). It does NOTHING unless the call carries the clock's password in the Authorization header
 // ("Bearer <CRON_SECRET>"; Vercel Cron sends exactly that when CRON_SECRET is set). Answers are small and never hold anyone's data:
@@ -66,5 +67,7 @@ export async function handleTick(request) {
   const digests = await runDigests({ admin, deadline, send: runActionTool, key: getComposioKey(), pushKeys: pushKeysFromEnv() }).catch(() => ({ sent: 0 }));
   // The developer panel's daily standups (lib/dev/standup-run.js). A problem there never fails the schedules either.
   const standups = await runDueStandups({ admin, deadline }).catch(() => ({ made: 0 }));
-  return reply(summary.ok ? 200 : 500, { ...summary, standups: { made: standups.made ?? 0 }, agents: { looked: agents.looked ?? 0, told: agents.told ?? 0 }, watches: { looked: watches.looked ?? 0, started: watches.started ?? 0 }, digests: { sent: digests.sent ?? 0 } });
+  // The developer panel's watch alerts (lib/dev/alerts-run.js): Sentry and Vercel, every 5 minutes per person who turned them on.
+  const alerts = await runDueAlerts({ admin, deadline }).catch(() => ({ looked: 0, told: 0 }));
+  return reply(summary.ok ? 200 : 500, { ...summary, standups: { made: standups.made ?? 0 }, alerts: { looked: alerts.looked ?? 0, told: alerts.told ?? 0 }, agents: { looked: agents.looked ?? 0, told: agents.told ?? 0 }, watches: { looked: watches.looked ?? 0, started: watches.started ?? 0 }, digests: { sent: digests.sent ?? 0 } });
 }

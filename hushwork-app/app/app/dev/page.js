@@ -8,7 +8,7 @@ export const metadata = { title: "Developer - Hushwork", robots: { index: false,
 export default function DevPage() {
   return (
     <main id="main" className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 lg:px-12 lg:py-14">
-      <p className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-mute">Developer · pull requests, releases, standup, errors, deploys, keys</p>
+      <p className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-mute">Developer · pull requests, releases, standup, errors, deploys, alerts, keys</p>
       <h1 tabIndex={-1} className="mt-2 text-[length:clamp(2.25rem,4.6vw,3.75rem)] font-semibold leading-[1.04] tracking-[-0.035em] outline-offset-4">
         Ship code. <span className="text-accent-text">Skip the busywork.</span>
       </h1>

@@ -9,6 +9,7 @@ import PluginTokens from "../PluginTokens";
 import ErrorWatch from "./ErrorWatch";
 import { Dot, NoteText, Panel, PanelHead, Problem, ago, call, field, mono } from "./bits";
 import DeployWatch from "./DeployWatch";
+import AlertsTab from "./AlertsTab";
 import { addDevRepo, clearDevLog, draftPullNotes, draftRelease, emailStandupNow, listDevPulls, makeStandupNow, postPullReview, postRelease, removeDevRepo, removeServiceKey, saveServiceKey, saveStandup } from "@/lib/actions/dev";
 
 // The developer panel (/app/dev), laid out like the developer tools people already know (GitHub, Linear, Vercel): a status strip, tabs along the top,
@@ -22,6 +23,7 @@ const TABS = [
   { id: "standup", label: "Standup", icon: "Sunrise" },
   { id: "errors", label: "Errors", icon: "CircleAlert" },
   { id: "deploys", label: "Deploys", icon: "Zap" },
+  { id: "alerts", label: "Alerts", icon: "Bell" },
   { id: "keys", label: "API keys", icon: "Key" },
 ];
 const RISK = { low: "bg-success", medium: "bg-warning", high: "bg-error" };
@@ -73,7 +75,7 @@ function Tabs({ tab, setTab, counts }) {
 
 // ---- Overview ---------------------------------------------------------------------------------------------------------------------------------------------------
 
-function Overview({ log, setTab, github, repos, setup, standupOn, sentryOn, vercelOn }) {
+function Overview({ log, setTab, github, repos, setup, standupOn, sentryOn, vercelOn, alertsOn }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
@@ -85,6 +87,7 @@ function Overview({ log, setTab, github, repos, setup, standupOn, sentryOn, verc
     { done: standupOn, text: "Turn on the weekday standup", tab: "standup" },
     { done: sentryOn, text: "Add a Sentry key to watch errors", tab: "keys" },
     { done: vercelOn, text: "Add a Vercel key to watch deploys", tab: "keys" },
+    { done: alertsOn, text: "Turn on watch alerts", tab: "alerts" },
   ];
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
@@ -655,11 +658,12 @@ function SetupNote({ inline = false }) {
   return inline ? body : <Panel className="p-5">{body}</Panel>;
 }
 
-export default function DevPanel({ setup, github, aiOn, endpoint, repos, keys, log, tokens, week = 0, standup }) {
+export default function DevPanel({ setup, github, aiOn, endpoint, repos, keys, log, tokens, week = 0, standup, alerts }) {
   const [tab, setTabState] = useState("overview");
   const [repo, setRepo] = useState(repos[0]?.repo ?? "");
   useEffect(() => {
-    const fromHash = window.location.hash.replace("#", "");
+    // The tab comes from #tab, or ?tab= (a notification opens /app/dev?tab=errors: notifications keep no #part).
+    const fromHash = window.location.hash.replace("#", "") || new URLSearchParams(window.location.search).get("tab") || "";
     if (TABS.some((one) => one.id === fromHash)) setTabState(fromHash); // eslint-disable-line react-hooks/set-state-in-effect
   }, []);
   useEffect(() => { if (!repos.some((one) => one.repo === repo)) setRepo(repos[0]?.repo ?? ""); }, [repos, repo]); // eslint-disable-line react-hooks/set-state-in-effect
@@ -672,12 +676,13 @@ export default function DevPanel({ setup, github, aiOn, endpoint, repos, keys, l
       <StatusStrip github={github} aiOn={aiOn} repos={repos} week={week} keys={keys} />
       <Tabs tab={tab} setTab={setTab} counts={{ overview: log.length || 0, pulls: repos.length || 0 }} />
       <div role="tabpanel" id={`dev-${tab}`} aria-labelledby={`dev-tab-${tab}`} className="mt-5">
-        {tab === "overview" && <Overview log={log} setTab={setTab} github={github} repos={repos} setup={setup} standupOn={Boolean(standup?.settings?.enabled)} sentryOn={keys.some((key) => key.id === "sentry" && key.last4)} vercelOn={keys.some((key) => key.id === "vercel" && key.last4)} />}
+        {tab === "overview" && <Overview log={log} setTab={setTab} github={github} repos={repos} setup={setup} standupOn={Boolean(standup?.settings?.enabled)} sentryOn={keys.some((key) => key.id === "sentry" && key.last4)} vercelOn={keys.some((key) => key.id === "vercel" && key.last4)} alertsOn={Boolean(alerts?.settings?.enabled)} />}
         {tab === "standup" && <Standup standup={standup} repos={repos} github={github} setTab={setTab} />}
         {tab === "pulls" && <PullRequests repos={repos} setup={setup} github={github} repo={repo} setRepo={setRepo} />}
         {tab === "releases" && <Releases repos={repos} setup={setup} repo={repo} setRepo={setRepo} />}
         {tab === "errors" && <ErrorWatch keys={keys} repos={repos} setTab={setTab} />}
         {tab === "deploys" && <DeployWatch keys={keys} setTab={setTab} />}
+        {tab === "alerts" && <AlertsTab alerts={alerts} keys={keys} setTab={setTab} />}
         {tab === "keys" && <Keys keys={keys} tokens={tokens} endpoint={endpoint} setup={setup} />}
       </div>
     </div>
