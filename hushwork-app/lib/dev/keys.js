@@ -8,9 +8,9 @@ import { decryptText, encryptText } from "../connections/crypto.js";
 // in this phase. `phase`: the phase of the plan that first uses it. `help`: where to make one, and the smallest permissions it needs.
 export const SERVICES = [
   {
-    id: "linear", name: "Linear", icon: "ListTodo", ready: false, phase: 2,
+    id: "linear", name: "Linear", icon: "ListTodo", ready: true, phase: 2,
     shape: /^lin_api_[A-Za-z0-9]{20,100}$/,
-    help: "Linear > Settings > Security and access > Personal API keys. Read access is enough. Used by the daily standup (phase 2).",
+    help: "Linear > Settings > Security and access > Personal API keys. Read access is enough. Used by the daily standup when Linear is not already connected on the Connections page.",
     makeUrl: "https://linear.app/settings/account/security",
   },
   {

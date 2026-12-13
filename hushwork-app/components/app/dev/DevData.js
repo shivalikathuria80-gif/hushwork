@@ -7,6 +7,7 @@ import { aiStatus } from "@/lib/ai-status";
 import { listConnected } from "@/lib/connectors/composio";
 import { PLUGIN_ADDRESS } from "@/lib/plugin/address";
 import { NO_TABLE, SERVICES } from "@/lib/dev/keys";
+import { linearAuthorization } from "@/lib/run-core";
 
 // The developer panel's server half: the person's watched repositories, service keys (only service, last 4 and date), the panel's log, their Hushwork
 // API tokens and whether GitHub is connected through Composio. Hands plain values to DevPanel. The page wraps this in <Suspense>.
@@ -36,14 +37,19 @@ export default async function DevData() {
   const user = await requireUser(); // outside try/catch on purpose: a signed-out visitor is redirected
   const now = clock();
   const supabase = await createClient();
-  const [repos, keys, log, tokens, github, ai] = await Promise.all([
+  const [repos, keys, log, tokens, github, ai, standup, notes, linearLinked] = await Promise.all([
     supabase.from("dev_repos").select("id, repo, created_at").eq("user_id", user.id).order("created_at", { ascending: true }).limit(20),
     supabase.from("dev_keys").select("service, last4, created_at").eq("user_id", user.id).limit(10),
     supabase.from("dev_log").select("id, kind, repo, ref, title, url, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(40),
     supabase.from("api_tokens").select("id, name, prefix, created_at, last_used_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(10),
     githubState(user.id).catch(() => "unknown"),
     aiStatus(),
+    supabase.from("dev_standup").select("enabled, hour, email, tz_offset, next_at").eq("user_id", user.id).limit(1),
+    supabase.from("dev_standup_notes").select("id, headline, note, counts, source, created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(7),
+    linearAuthorization(supabase, user.id).then(Boolean).catch(() => false),
   ]);
+  const standupSetup = [standup, notes].some((one) => one.error && NO_TABLE.has(one.error.code));
+  const count = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
   const setup = [repos, keys, log].some((one) => one.error && NO_TABLE.has(one.error.code));
   const broken = [repos, keys, log].find((one) => one.error && !NO_TABLE.has(one.error.code));
   if (broken) {
@@ -68,6 +74,12 @@ export default async function DevData() {
         return { id: service.id, name: service.name, icon: service.icon, phase: service.phase, help: service.help, makeUrl: service.makeUrl, last4: row ? text(row.last4) : "", savedAt: row?.created_at ?? null };
       })}
       log={(log.data ?? []).map((row) => ({ id: String(row.id), kind: text(row.kind), repo: text(row.repo), ref: text(row.ref), title: text(row.title), url: text(row.url).startsWith("https://github.com/") ? text(row.url) : "", at: row.created_at }))}
+      standup={{
+        setup: standupSetup,
+        settings: standup.data?.[0] ? { enabled: standup.data[0].enabled === true, hour: Number(standup.data[0].hour) || 9, email: standup.data[0].email === true, nextAt: standup.data[0].next_at ?? null } : null,
+        notes: (notes.data ?? []).map((row) => ({ id: String(row.id), headline: text(row.headline), note: text(row.note), source: text(row.source), at: row.created_at, counts: { commits: count(row.counts?.commits), pulls: count(row.counts?.pulls), failing: count(row.counts?.failing), linear: count(row.counts?.linear) } })),
+        linear: linearLinked ? "connected" : (keys.data ?? []).some((row) => row.service === "linear") ? "key" : "none",
+      }}
       week={(log.data ?? []).filter((row) => now - Date.parse(row.created_at) < 7 * 86_400_000).length}
       tokens={tokens.error ? null : (tokens.data ?? []).map((row) => ({ id: String(row.id), name: text(row.name), prefix: text(row.prefix), createdAt: row.created_at, lastUsedAt: row.last_used_at }))}
     />

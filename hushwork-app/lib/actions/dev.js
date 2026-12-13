@@ -13,6 +13,9 @@ import { takeDbSlot } from "@/lib/db-limits";
 import { looksSensitive } from "@/lib/ai/plan";
 import { DEV_AI_LIMITS, draftReleaseNotes, summarizePull } from "@/lib/ai/dev";
 import { KEYS_SETUP, MAX_REPOS, NO_TABLE, checkKey, checkRepo, findService, sealKey } from "@/lib/dev/keys";
+import { makeStandup, emailStandup } from "@/lib/dev/standup-run";
+import { STANDUP_SETUP, cleanHour, nextStandupAt } from "@/lib/dev/standup";
+import { cleanOffset } from "@/lib/agent/brain";
 import { checkTag, createDraftRelease, listMergedSince, listOpenPulls, loadPull, postReview, pullForAi } from "@/lib/dev/github";
 
 // The developer panel's Server Actions (/app/dev). Same habits as every action: requireUser first, validate, the person's own database client (user_id is
@@ -232,5 +235,57 @@ export async function removeServiceKey(input) {
   const { error } = await (await createClient()).from("dev_keys").delete().eq("service", service.id).eq("user_id", user.id);
   if (error) return { error: "Could not remove it. Try again." };
   revalidatePath(PAGE);
+  return { ok: true };
+}
+
+// ---- Daily dev standup (phase 2) --------------------------------------------------------------------------------------------------------------------------------
+
+// Makes today's standup now (reads GitHub and Linear, asks the AI once, saves it). Nothing is sent.
+export async function makeStandupNow(input) {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const table = await supabase.from("dev_standup_notes").select("id", { count: "exact", head: true }).eq("user_id", user.id);
+  if (table.error) return { error: NO_TABLE.has(table.error.code) ? STANDUP_SETUP : "Could not make the standup. Try again." };
+  const slot = await takeDbSlot(supabase, "ai_dev", DEV_AI_LIMITS.perUserMinute, DEV_AI_LIMITS.perUserDay);
+  const made = await makeStandup({ supabase, userId: user.id, tzOffset: cleanOffset(input?.tzOffset), source: "button", aiAllowed: slot.ok });
+  if (!made.ok) return { error: made.error };
+  revalidatePath(PAGE);
+  return { ok: true, id: made.id, headline: made.headline, note: made.note, counts: made.counts, ai: made.ai, problems: made.problems, ...(slot.ok ? {} : { notice: "You used today's AI drafts, so this one is the plain version." }) };
+}
+
+// The standup's schedule: on or off, the hour (6 to 11, the person's own time), and whether a copy is emailed to them.
+export async function saveStandup(input) {
+  const user = await requireUser();
+  const enabled = input?.enabled === true;
+  const email = input?.email === true;
+  const hour = cleanHour(input?.hour);
+  const tzOffset = cleanOffset(input?.tzOffset);
+  const next = enabled ? new Date(nextStandupAt(Date.now(), hour, tzOffset)).toISOString() : null;
+  const supabase = await createClient();
+  const found = await supabase.from("dev_standup").select("id").eq("user_id", user.id).limit(1);
+  if (found.error) return { error: NO_TABLE.has(found.error.code) ? STANDUP_SETUP : "Could not save it. Try again." };
+  const values = { enabled, email, hour, tz_offset: tzOffset, next_at: next };
+  const { error } = found.data?.length
+    ? await supabase.from("dev_standup").update(values).eq("user_id", user.id)
+    : await supabase.from("dev_standup").insert(values);
+  if (error) {
+    console.error("saving the standup failed:", error.code);
+    return { error: "Could not save it. Try again." };
+  }
+  revalidatePath(PAGE);
+  return { ok: true, nextAt: next };
+}
+
+// Emails one saved standup to the person themself, when they press "Email it to me" after reading it.
+export async function emailStandupNow(input) {
+  const user = await requireUser();
+  const id = checkId(input?.id);
+  if (id.error) return { error: "That standup no longer exists." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("dev_standup_notes").select("headline, note").eq("id", id.value).eq("user_id", user.id).limit(1);
+  if (error || !data?.[0]) return { error: "That standup no longer exists." };
+  const sent = await emailStandup({ userId: user.id, email: user.email, headline: data[0].headline, note: data[0].note });
+  if (!sent.ok) return { error: sent.error };
+  console.log("dev-standup emailed");
   return { ok: true };
 }

@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Btn } from "../../ui";
 import { Icon } from "../../icons";
 import PluginTokens from "../PluginTokens";
-import { addDevRepo, clearDevLog, draftPullNotes, draftRelease, listDevPulls, postPullReview, postRelease, removeDevRepo, removeServiceKey, saveServiceKey } from "@/lib/actions/dev";
+import { addDevRepo, clearDevLog, draftPullNotes, draftRelease, emailStandupNow, listDevPulls, makeStandupNow, postPullReview, postRelease, removeDevRepo, removeServiceKey, saveServiceKey, saveStandup } from "@/lib/actions/dev";
 
 // The developer panel (/app/dev), laid out like the developer tools people already know (GitHub, Linear, Vercel): a status strip, tabs along the top,
 // dense lists with mono labels and status dots, and a detail pane. All in Hushwork's own colours. Phase 1: PR helper, release notes, keys. The later
@@ -16,13 +16,12 @@ const TABS = [
   { id: "overview", label: "Overview", icon: "FileBarChart" },
   { id: "pulls", label: "Pull requests", icon: "Branch" },
   { id: "releases", label: "Release notes", icon: "Tags" },
-  { id: "standup", label: "Standup", icon: "Sunrise", phase: 2 },
+  { id: "standup", label: "Standup", icon: "Sunrise" },
   { id: "errors", label: "Errors", icon: "CircleAlert", phase: 3 },
   { id: "deploys", label: "Deploys", icon: "Zap", phase: 4 },
   { id: "keys", label: "API keys", icon: "Key" },
 ];
 const SOON = {
-  standup: { title: "Daily dev standup", body: "Every weekday morning: yesterday's commits, open pull requests and who they wait on, failing checks, and your Linear tasks due soon, in one short note. Emailing it to you waits for your Approve.", needs: "Your GitHub connection (done) and a Linear key in API keys." },
   errors: { title: "Error watcher", body: "Reads new errors from Sentry (and later Vercel logs), groups them by kind, explains the likely cause and points at the recent commit most likely behind it, then drafts a GitHub issue you approve.", needs: "A Sentry key in API keys." },
   deploys: { title: "Deploy watch", body: "After each Vercel deploy, opens your site's key pages and checks they load, flags a failed build or a broken page, and writes a changelog from the commits since the last deploy.", needs: "A Vercel key in API keys." },
 };
@@ -132,7 +131,7 @@ function Tabs({ tab, setTab, counts }) {
 
 // ---- Overview ---------------------------------------------------------------------------------------------------------------------------------------------------
 
-function Overview({ log, setTab, github, repos, setup }) {
+function Overview({ log, setTab, github, repos, setup, standupOn }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
@@ -141,6 +140,7 @@ function Overview({ log, setTab, github, repos, setup }) {
     { done: github === "connected", text: "Connect GitHub on the Connections page", href: "/app/connections" },
     { done: repos.length > 0, text: "Add a repository to watch", tab: "pulls" },
     { done: log.length > 0, text: "Draft and post your first review notes", tab: "pulls" },
+    { done: standupOn, text: "Turn on the weekday standup", tab: "standup" },
   ];
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
@@ -490,6 +490,201 @@ function Releases({ repos, setup, repo, setRepo }) {
   );
 }
 
+// ---- Daily dev standup (phase 2) ------------------------------------------------------------------------------------------------------------------------------
+
+// A small, safe Markdown reader for the AI's note: headings, bullets, **bold** and `code`. Never uses innerHTML.
+function inline(text) {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean).map((piece, index) => {
+    if (piece.startsWith("**") && piece.endsWith("**")) return <strong key={index}>{piece.slice(2, -2)}</strong>;
+    if (piece.startsWith("`") && piece.endsWith("`")) return <code key={index} className="rounded bg-raised px-1 font-mono text-[12px]">{piece.slice(1, -1)}</code>;
+    return piece;
+  });
+}
+function NoteText({ text }) {
+  const blocks = [];
+  let list = null;
+  text.split("\n").forEach((raw, index) => {
+    const lineText = raw.trimEnd();
+    const bullet = /^\s*[-*]\s+(.*)$/.exec(lineText);
+    const heading = /^#{1,4}\s+(.*)$/.exec(lineText) ?? /^\*\*([^*]+)\*\*:?$/.exec(lineText.trim());
+    if (bullet) {
+      if (!list) { list = []; blocks.push({ list }); }
+      list.push(bullet[1]);
+      return;
+    }
+    list = null;
+    if (!lineText.trim()) return;
+    blocks.push(heading ? { heading: heading[1], key: index } : { text: lineText, key: index });
+  });
+  return (
+    <div className="space-y-2 text-[14px] leading-relaxed">
+      {blocks.map((block, index) => block.list ? (
+        <ul key={index} className="space-y-1">{block.list.map((item, i) => <li key={i} className="flex gap-2"><span aria-hidden="true" className="mt-[9px] h-1 w-1 shrink-0 rounded-full bg-accent-text" />{<span>{inline(item)}</span>}</li>)}</ul>
+      ) : block.heading ? (
+        <p key={index} className={`${mono} pt-2`}>{block.heading}</p>
+      ) : (
+        <p key={index}>{inline(block.text)}</p>
+      ))}
+    </div>
+  );
+}
+
+const HOURS = [6, 7, 8, 9, 10, 11];
+const hourLabel = (hour) => new Date(Date.UTC(2026, 0, 1, hour)).toLocaleTimeString(undefined, { hour: "numeric", timeZone: "UTC" });
+const when = (iso) => (iso ? new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+
+function Metric({ label, value, tone }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-3 py-2">
+      <span className={mono}>{label}</span>
+      <span className="flex items-center gap-2 text-[20px] font-semibold tabular-nums">{value === null ? <span className="text-[14px] font-normal text-mute">not set</span> : value}{value ? <Dot tone={tone} /> : null}</span>
+    </div>
+  );
+}
+
+function StandupSchedule({ settings }) {
+  const router = useRouter();
+  const [enabled, setEnabled] = useState(settings?.enabled ?? false);
+  const [hour, setHour] = useState(settings?.hour ?? 9);
+  const [email, setEmail] = useState(settings?.email ?? false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
+  const [pending, start] = useTransition();
+  const changed = enabled !== (settings?.enabled ?? false) || hour !== (settings?.hour ?? 9) || email !== (settings?.email ?? false);
+  const save = () => start(async () => {
+    const result = await call(() => saveStandup({ enabled, hour, email, tzOffset: -new Date().getTimezoneOffset() }));
+    if (result.error) return setError(result.error);
+    setError("");
+    setSaved(result.nextAt ? `Saved. Next one: ${when(result.nextAt)}.` : "Saved. The weekday standup is off.");
+    router.refresh();
+  });
+  return (
+    <Panel>
+      <PanelHead title="Every weekday" sub="Made by itself before you start, Monday to Friday" />
+      <div className="space-y-3 p-4 text-[14px]">
+        <label className="flex items-center justify-between gap-3">
+          <span>Make my standup each weekday</span>
+          <input type="checkbox" checked={enabled} onChange={(event) => { setEnabled(event.target.checked); setSaved(""); }} className="h-4 w-4 accent-[var(--accent)]" />
+        </label>
+        <label className="flex items-center justify-between gap-3">
+          <span>At</span>
+          <select value={hour} onChange={(event) => { setHour(Number(event.target.value)); setSaved(""); }} disabled={!enabled} className={`${field} h-9! w-auto`}>
+            {HOURS.map((one) => <option key={one} value={one}>{hourLabel(one)}, your time</option>)}
+          </select>
+        </label>
+        <label className="flex items-start justify-between gap-3">
+          <span>Also email it to me<span className="block text-[12px] text-mute">Only to your own address, through Gmail (send) on Connections. Turning this on is your OK for these emails.</span></span>
+          <input type="checkbox" checked={email} onChange={(event) => { setEmail(event.target.checked); setSaved(""); }} disabled={!enabled} className="mt-1 h-4 w-4 accent-[var(--accent)]" />
+        </label>
+        <Btn size="sm" className="w-full" loading={pending} disabled={!changed} onClick={save}>Save</Btn>
+        {saved ? <p role="status" className="text-[13px] text-success">{saved}</p> : settings?.enabled && settings.nextAt ? <p className="text-[13px] text-mute">Next one: {when(settings.nextAt)}</p> : null}
+        <Problem>{error}</Problem>
+      </div>
+    </Panel>
+  );
+}
+
+function Standup({ standup, repos, github, setTab }) {
+  const router = useRouter();
+  const [current, setCurrent] = useState(standup.notes[0] ?? null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [emailed, setEmailed] = useState("");
+  const [making, startMaking] = useTransition();
+  const [mailing, startMailing] = useTransition();
+  const [copied, setCopied] = useState(false);
+  if (standup.setup) return <Panel className="p-5"><p className="text-[14px]"><strong>One setup step first.</strong> Open <code className="rounded bg-raised px-1.5 py-0.5 text-[13px]">supabase/dev-standup.sql</code> and run it in Supabase (after dev-panel.sql). Then reload this page.</p></Panel>;
+  const make = () => startMaking(async () => {
+    setError("");
+    setNotice("");
+    setEmailed("");
+    window.dispatchEvent(new CustomEvent("hw:pulse", { detail: { kind: "think" } }));
+    const result = await call(() => makeStandupNow({ tzOffset: -new Date().getTimezoneOffset() }));
+    if (result.error) {
+      window.dispatchEvent(new CustomEvent("hw:pulse", { detail: { kind: "bad" } }));
+      return setError(result.error);
+    }
+    window.dispatchEvent(new CustomEvent("hw:pulse", { detail: { kind: "good" } }));
+    setCurrent({ id: result.id, headline: result.headline, note: result.note, counts: result.counts, source: "button", at: new Date().toISOString() });
+    setNotice([result.notice, ...(result.problems ?? [])].filter(Boolean).join(" "));
+    router.refresh();
+  });
+  const mail = () => startMailing(async () => {
+    const result = await call(() => emailStandupNow({ id: current.id }));
+    if (result.error) return setError(result.error);
+    setEmailed(current.id);
+  });
+  const counts = current?.counts ?? {};
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="space-y-4">
+        <Panel className="relative overflow-hidden">
+          <div aria-hidden="true" className="pointer-events-none absolute -left-20 -top-24 h-56 w-56 rounded-full bg-accent opacity-10 blur-3xl" />
+          <div className="relative flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4">
+            <div className="min-w-0">
+              <p className={mono}>{current ? `${current.source === "clock" ? "Made this morning" : "Made by you"} · ${when(current.at)}` : "Daily dev standup"}</p>
+              <h2 className="mt-1 text-[20px] font-semibold leading-snug tracking-tight">{current ? current.headline : "Yesterday's work and today's focus, in one note"}</h2>
+            </div>
+            <Btn size="sm" icon="Sparkles" loading={making} onClick={make}>{current ? "Make a fresh one" : "Make today's standup"}</Btn>
+          </div>
+          {(error || notice) && <div className="px-4"><Problem>{error}</Problem>{notice && <p className="mt-3 text-[13px] text-mute">{notice}</p>}</div>}
+          {current ? (
+            <div className="p-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <Metric label="Commits" value={counts.commits ?? 0} tone="accent" />
+                <Metric label="Open PRs" value={counts.pulls ?? 0} tone="warn" />
+                <Metric label="Failing checks" value={counts.failing ?? 0} tone="bad" />
+                <Metric label="Due soon" value={counts.linear ?? null} tone="warn" />
+              </div>
+              <div className="mt-4"><NoteText text={current.note} /></div>
+              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                <Btn size="sm" variant="secondary" icon={copied ? "Check" : "Copy"} onClick={() => { navigator.clipboard?.writeText(current.note); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Copied" : "Copy"}</Btn>
+                {current.id && (emailed === current.id ? (
+                  <span role="status" className="flex items-center gap-1.5 text-[13px] text-success"><Icon name="CircleCheck" />Emailed to you</span>
+                ) : (
+                  <Btn size="sm" variant="secondary" icon="Mail" loading={mailing} onClick={mail}>Email it to me</Btn>
+                ))}
+                <span className="text-[12px] text-mute">Email it to me sends this note, exactly as shown, to your own address only.</span>
+              </div>
+            </div>
+          ) : (
+            <div className="px-4 py-10 text-center text-[14px] text-mute">
+              <p>Hushwork reads the commits since yesterday (since Friday on a Monday), the open pull requests and who they wait on, the checks on the newest commit, and your Linear tasks due in the next 3 days.</p>
+              {!repos.length && <p className="mt-2">First <button type="button" onClick={() => setTab("pulls")} className="text-accent-text underline">watch a repository</button>.</p>}
+            </div>
+          )}
+        </Panel>
+        {standup.notes.length > 1 && (
+          <Panel>
+            <PanelHead title="Earlier standups" />
+            <ul className="divide-y divide-line">
+              {standup.notes.map((one) => (
+                <li key={one.id}>
+                  <button type="button" onClick={() => { setCurrent(one); setNotice(""); setError(""); }} aria-current={current?.id === one.id || undefined} className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-[14px] ${current?.id === one.id ? "bg-accent-subtle" : "hover:bg-raised"}`}>
+                    <span className="w-28 shrink-0 font-mono text-[12px] text-mute">{when(one.at)}</span>
+                    <span className="min-w-0 flex-1 truncate">{one.headline}</span>
+                    {one.counts.failing ? <Dot tone="bad" /> : <Dot tone="good" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
+      </div>
+      <div className="space-y-4">
+        <StandupSchedule settings={standup.settings} />
+        <Panel>
+          <PanelHead title="Sources" />
+          <ul className="divide-y divide-line text-[14px]">
+            <li className="flex items-center gap-2 px-4 py-2.5"><Dot tone={github === "connected" ? "good" : "warn"} />GitHub<span className="ml-auto text-[13px] text-mute">{repos.length} repo{repos.length === 1 ? "" : "s"}</span></li>
+            <li className="flex items-center gap-2 px-4 py-2.5"><Dot tone={standup.linear === "none" ? "mute" : "good"} />Linear<span className="ml-auto text-[13px] text-mute">{standup.linear === "connected" ? "connected" : standup.linear === "key" ? "key saved" : <button type="button" onClick={() => setTab("keys")} className="text-accent-text hover:underline">add a key</button>}</span></li>
+          </ul>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
 // ---- Coming next, keys ------------------------------------------------------------------------------------------------------------------------------------------
 
 function Soon({ id, keys, setTab }) {
@@ -576,7 +771,7 @@ function SetupNote({ inline = false }) {
   return inline ? body : <Panel className="p-5">{body}</Panel>;
 }
 
-export default function DevPanel({ setup, github, aiOn, endpoint, repos, keys, log, tokens, week = 0 }) {
+export default function DevPanel({ setup, github, aiOn, endpoint, repos, keys, log, tokens, week = 0, standup }) {
   const [tab, setTabState] = useState("overview");
   const [repo, setRepo] = useState(repos[0]?.repo ?? "");
   useEffect(() => {
@@ -593,7 +788,8 @@ export default function DevPanel({ setup, github, aiOn, endpoint, repos, keys, l
       <StatusStrip github={github} aiOn={aiOn} repos={repos} week={week} keys={keys} />
       <Tabs tab={tab} setTab={setTab} counts={{ overview: log.length || 0, pulls: repos.length || 0 }} />
       <div role="tabpanel" id={`dev-${tab}`} aria-labelledby={`dev-tab-${tab}`} className="mt-5">
-        {tab === "overview" && <Overview log={log} setTab={setTab} github={github} repos={repos} setup={setup} />}
+        {tab === "overview" && <Overview log={log} setTab={setTab} github={github} repos={repos} setup={setup} standupOn={Boolean(standup?.settings?.enabled)} />}
+        {tab === "standup" && <Standup standup={standup} repos={repos} github={github} setTab={setTab} />}
         {tab === "pulls" && <PullRequests repos={repos} setup={setup} github={github} repo={repo} setRepo={setRepo} />}
         {tab === "releases" && <Releases repos={repos} setup={setup} repo={repo} setRepo={setRepo} />}
         {SOON[tab] && <Soon id={tab} keys={keys} setTab={setTab} />}

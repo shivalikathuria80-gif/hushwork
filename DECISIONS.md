@@ -572,3 +572,11 @@ Last updated: 2026-10-24
 - **API keys:** Hushwork keys are the existing `hw_` tokens (shown in the panel too). Service keys (Linear, Sentry, Vercel, for later phases) are scrambled with the connections key before they are saved (`dev_keys`), and only the last 4 characters are ever shown.
 - **Code:** `lib/dev/keys.js`, `lib/dev/github.js`, `lib/ai/dev.js` (Groq, bucket `ai_dev`, 6 a minute and 60 a day), `lib/actions/dev.js`, `components/app/dev/`, `app/app/dev/page.js`. Tests: `lib/dev/dev.test.js`. SQL: `supabase/dev-panel.sql`.
 - **Next action:** the owner pastes `supabase/dev-panel.sql` into Supabase, then reconnects GitHub on Connections.
+
+### D-057: Developer panel, phase 2: the daily dev standup (2026-12-13)
+- **What:** a Standup tab in `/app/dev`. One note: what shipped since yesterday (since Friday on a Monday), open pull requests and who they wait on, failing checks on each watched repository's newest commit, and Linear tasks due within 3 days or overdue, then 2 or 3 things to focus on. "Make today's standup" makes one now; "Every weekday" makes one by itself at 6 to 11 AM the person's time, Monday to Friday (the existing clock, `runDueStandups` in `lib/schedule-tick.js`, claims each row by moving `next_at`).
+- **Reads only.** GitHub through the person's Composio connection (two more `devTools`: `GITHUB_LIST_COMMITS`, `GITHUB_LIST_CHECK_RUNS_FOR_A_REF`, so GitHub needs Disconnect and Connect once more). Linear through the Linear connection, else the Linear key saved in API keys.
+- **Email:** only ever to the person's own address. "Email it to me" sends the note shown; the weekday email goes only when the person ticks "Also email it to me" (an opt-in like the daily digest).
+- **AI:** Groq (`writeStandup`), counted in `ai_dev`; with AI off or over the limit the plain note (`plainStandup`) is used instead.
+- **Code:** `lib/dev/standup.js` (rules, tested), `lib/dev/standup-run.js` (server), actions in `lib/actions/dev.js`, `Standup` in `components/app/dev/DevPanel.js`. SQL: `supabase/dev-standup.sql` (keeps the last 30 notes).
+- **Next action:** the owner pastes `supabase/dev-standup.sql` into Supabase and reconnects GitHub on Connections.

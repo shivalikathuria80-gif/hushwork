@@ -10,6 +10,8 @@ export const GH = {
   files: "GITHUB_LIST_PULL_REQUESTS_FILES",
   review: "GITHUB_CREATE_A_REVIEW_FOR_A_PULL_REQUEST",
   release: "GITHUB_CREATE_A_RELEASE",
+  commits: "GITHUB_LIST_COMMITS",
+  checks: "GITHUB_LIST_CHECK_RUNS_FOR_A_REF",
 };
 
 const flat = (value, max) => (typeof value === "string" ? value.replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, " ").trim().slice(0, max) : "");
@@ -49,6 +51,7 @@ export function parsePulls(data) {
       changedFiles: Number.isInteger(item.changed_files) ? item.changed_files : null,
       base: line(item.base?.ref, 100),
       head: line(item.head?.ref, 100),
+      reviewers: (Array.isArray(item.requested_reviewers) ? item.requested_reviewers : []).map((one) => line(one?.login, 60)).filter(Boolean).slice(0, 5),
     });
   });
   return [...found.values()];
@@ -128,6 +131,49 @@ export async function createDraftRelease({ run, repo, tag, name, body }) {
   let url = "";
   walkAnswer(ran.data, (item) => { if (!url) url = link(item.html_url); });
   return { ok: true, url };
+}
+
+// Commits on the default branch since `sinceIso`, newest first: [{ sha, message (first line), author, at }].
+export function parseCommits(data) {
+  const found = [];
+  const seen = new Set();
+  walkAnswer(data, (item) => {
+    if (typeof item.sha !== "string" || !/^[0-9a-f]{40}$/.test(item.sha) || !item.commit || typeof item.commit.message !== "string" || seen.has(item.sha)) return;
+    seen.add(item.sha);
+    found.push({
+      sha: item.sha,
+      message: line(item.commit.message.split("\n")[0], 140),
+      author: line(item.author?.login, 60) || line(item.commit.author?.name, 60),
+      at: time(item.commit.author?.date) ?? time(item.commit.committer?.date),
+    });
+  });
+  return found.slice(0, 40);
+}
+
+export async function listRecentCommits({ run, repo, sinceIso }) {
+  const ran = await run(GH.commits, [...repoWants(repo), { as: ["since"], value: sinceIso, optional: true }, { as: ["per_page"], value: 40, optional: true }]);
+  if (!ran.ok) return ran;
+  const since = Date.parse(sinceIso);
+  return { ok: true, commits: parseCommits(ran.data).filter((one) => !one.at || !Number.isFinite(since) || Date.parse(one.at) >= since) };
+}
+
+// The checks (CI) on one commit: [{ name, status, conclusion }]. `failed` keeps the ones that ended badly.
+const BAD = new Set(["failure", "timed_out", "cancelled", "action_required", "startup_failure"]);
+export function parseChecks(data) {
+  const found = [];
+  walkAnswer(data, (item) => {
+    if (typeof item.name !== "string" || typeof item.status !== "string" || !("conclusion" in item) || found.length >= 50) return;
+    found.push({ name: line(item.name, 80), status: line(item.status, 20), conclusion: line(item.conclusion ?? "", 20) });
+  });
+  return found;
+}
+export const failedChecks = (checks) => checks.filter((check) => BAD.has(check.conclusion));
+
+export async function listChecks({ run, repo, sha }) {
+  if (!/^[0-9a-f]{40}$/.test(String(sha))) return { ok: true, checks: [] };
+  const ran = await run(GH.checks, [...repoWants(repo), { as: ["ref"], value: sha }, { as: ["per_page"], value: 50, optional: true }]);
+  if (!ran.ok) return ran;
+  return { ok: true, checks: parseChecks(ran.data) };
 }
 
 // A tag the person typed for a release: GitHub's rules, kept simple (v1.2.0, 2026-12-08, release-3).
