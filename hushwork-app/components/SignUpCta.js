@@ -15,7 +15,7 @@ export default function SignUpCta() {
           <CtaBackdrop />
           <DappledLight tone="accent" from="right" seed={3} className="-z-10" />
           <LitText tone="accent" className="text-[length:clamp(2rem,5vw,2.75rem)] font-semibold tracking-tight">Get your week back.</LitText>
-          <p className="mx-auto mt-3 max-w-xl text-lg text-on-accent/90">Make a free account, describe one chore and watch the plan appear. Nothing is sent until you press Approve.</p>
+          <p className="mx-auto mt-3 max-w-xl text-lg text-on-accent">Make a free account, describe one chore and watch the plan appear. Nothing is sent until you press Approve.</p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Btn href="/login#create" variant="dark" size="lg" iconRight="ArrowRight">Sign up free</Btn>
             <Btn href="/login" variant="secondary" size="lg">Log in</Btn>

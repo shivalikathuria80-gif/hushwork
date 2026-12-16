@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { motion, useScroll, useSpring, useTransform } from "motion/react";
 import { Icon } from "./icons";
-import { FilmReel, FilmTitle } from "./FilmBits";
+import { FilmReel, FilmTitle, SkipFilm } from "./FilmBits";
 import CameraFilm, { shotRanges } from "./CameraFilm";
 import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 
@@ -81,7 +81,7 @@ export default function BeforeAfter() {
 
   return (
     <section id="monday" aria-labelledby="monday-heading" className="relative bg-black text-white">
-      <div ref={track} className={reduce ? "" : "relative h-[460vh]"}>
+      <div ref={track} className={reduce ? "" : "relative h-[320vh]"}>
         <div className={`${reduce ? "relative h-dvh min-h-[560px]" : "sticky top-0 h-dvh"} overflow-hidden`}>
           <CameraFilm shots={SHOTS} progress={p} />
 
@@ -90,23 +90,24 @@ export default function BeforeAfter() {
               <ul aria-hidden="true" className="absolute inset-0">
                 {MESS.map(([label, at, turn, fling], i) => <Nag key={label} label={label} at={at} turn={turn} fling={fling} i={i} p={p} />)}
               </ul>
-              <ul aria-hidden="true" className="absolute right-5 top-24 space-y-2 sm:right-[6%] sm:top-[18%]">
+              <ul aria-hidden="true" className="absolute right-5 top-40 space-y-2 sm:right-[6%] sm:top-[22%]">
                 {DONE.map((label, i) => <Done key={label} label={label} i={i} p={p} />)}
               </ul>
             </>
           )}
 
-          <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(to_top,rgba(0,0,0,0.85)_0%,rgba(0,0,0,0.3)_40%,rgba(0,0,0,0)_65%)]" />
+          <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(to_top,rgba(0,0,0,0.9)_0%,rgba(0,0,0,0.55)_42%,rgba(0,0,0,0)_70%)]" />
           <div className="absolute inset-x-0 bottom-20 z-10 mx-auto max-w-6xl px-5 sm:bottom-24">
-            <p className="text-xs font-medium uppercase tracking-[0.22em] text-white/70">Monday, 9:04</p>
+            <p className="text-sm font-medium uppercase tracking-[0.22em] text-white/90">Monday, 9:04</p>
             <h2 id="monday-heading" className="sr-only">Same desk. Different Monday.</h2>
             <div aria-hidden="true" className="relative mt-3 h-[2.1em] text-[length:clamp(2.75rem,8.5vw,8rem)] leading-[0.92]">
               <motion.span className="absolute inset-x-0 bottom-0" style={{ opacity: reduce ? 1 : before }}><FilmTitle text="Forty-seven things *need you.*" /></motion.span>
               {!reduce && <motion.span className="absolute inset-x-0 bottom-0" style={{ opacity: after }}><FilmTitle text="Done before *coffee.*" /></motion.span>}
             </div>
-            <p className="mt-5 max-w-md text-lg font-extralight leading-relaxed text-white/85">Same desk, same Monday. Scroll, and watch the morning after Hushwork ran first.</p>
+            <p className="mt-5 max-w-md text-lg font-light leading-relaxed text-white">Same desk, same Monday. Scroll, and watch the morning after Hushwork ran first.</p>
           </div>
-          {!reduce && <FilmReel items={REEL} progress={p} active={-1} />}
+          {!reduce && <FilmReel items={REEL} progress={p} active={-1} track={track} starts={[0, R[4][0]]} />}
+          {!reduce && <SkipFilm to="#how" />}
         </div>
       </div>
     </section>

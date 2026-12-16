@@ -17,9 +17,9 @@ export function ScrollProgress() {
 
 // Each word comes out of a blur and rises into place as it lights up, so the sentence reads like it is being said.
 function Word({ children, progress, range }) {
-  const opacity = useTransform(progress, range, [0.12, 1]);
+  const opacity = useTransform(progress, range, [0.32, 1]);
   const y = useTransform(progress, range, ["0.35em", "0em"]);
-  const blur = useTransform(progress, range, ["blur(6px)", "blur(0px)"]);
+  const blur = useTransform(progress, range, ["blur(2px)", "blur(0px)"]);
   return <motion.span style={{ opacity, y, filter: blur }} className="inline-block will-change-transform">{children}</motion.span>;
 }
 
@@ -29,10 +29,10 @@ function Word({ children, progress, range }) {
 export function TextReveal({ text, className = "", backdrop = null }) {
   const ref = useRef(null);
   const reduce = usePrefersReducedMotion();
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 75%", "end 60%"] });
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 85%", "end 85%"] });
   const words = text.split(" ");
   return (
-    <div ref={ref} className={`relative ${reduce ? "" : "h-[170vh] md:h-[200vh]"} ${className}`}>
+    <div ref={ref} className={`relative ${reduce ? "" : "h-[115vh] md:h-[125vh]"} ${className}`}>
       <div className={`relative isolate ${reduce ? "" : "sticky top-0 flex min-h-dvh items-center"}`}>
         {backdrop}
         <p className="relative mx-auto max-w-5xl px-5 py-24 text-[length:clamp(1.75rem,4.6vw,3.5rem)] font-semibold leading-[1.15] tracking-[-0.025em]">

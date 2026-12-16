@@ -43,7 +43,7 @@ export default function ChatbotPlugin({ place = "app", connected = null }) {
       <div className="flex items-start gap-3">
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent-subtle text-accent-text"><Icon name="MessageSquareText" size={20} /></span>
         <div className="min-w-0">
-          <h2 id={app ? "plugin-heading" : undefined} className={app ? "text-lg font-semibold tracking-tight" : "text-xl font-semibold tracking-tight"}>Use Hushwork from Claude</h2>
+          {app ? <h2 id="plugin-heading" className="text-lg font-semibold tracking-tight">Use Hushwork from Claude</h2> : <h3 className="text-xl font-semibold tracking-tight">Use Hushwork from Claude</h3>}
           <p className="mt-1 text-[15px] text-mute">Ask Claude to make an agent, run it, or tell you what is waiting. Anything that sends or creates still waits for your yes.</p>
         </div>
       </div>

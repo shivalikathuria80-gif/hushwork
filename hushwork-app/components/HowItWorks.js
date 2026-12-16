@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValueEvent, useScroll, useSpring, useTransform } from "motion/react";
 import { Icon } from "./icons";
-import { FilmReel, FilmTitle } from "./FilmBits";
+import { FilmReel, FilmTitle, SkipFilm } from "./FilmBits";
 import CameraFilm, { shotRanges } from "./CameraFilm";
 import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 
@@ -49,7 +49,7 @@ const STEPS = [
 function Describe({ t }) {
   const typed = ASK.slice(0, Math.round(Math.min(1, t / 0.6) * ASK.length));
   return (
-    <div aria-hidden="true" className="absolute right-5 top-28 w-[min(24rem,calc(100%-2.5rem))] space-y-2 sm:right-[6%] sm:top-[22%]">
+    <div aria-hidden="true" className="absolute right-5 top-40 w-[min(24rem,calc(100%-2.5rem))] space-y-2 sm:right-[6%] sm:top-[24%]">
       <div className="rounded-2xl rounded-bl-md border border-white/15 bg-black/55 px-3.5 py-2.5 text-[13px] leading-snug text-white shadow-lg backdrop-blur-md sm:text-sm">
         {typed}<span className="hw-caret ml-0.5 inline-block h-[1em] w-px translate-y-[2px] bg-white" />
       </div>
@@ -74,7 +74,7 @@ function Approve({ t }) {
   const press = t > 0.45 && t < 0.55;
   const sent = t >= 0.55;
   return (
-    <div aria-hidden="true" className="absolute right-5 top-28 w-[min(19rem,calc(100%-2.5rem))] rounded-3xl border border-white/15 bg-[#f7f7fa]/95 p-5 text-[#17151f] shadow-2xl backdrop-blur-md sm:right-[8%] sm:top-[24%]">
+    <div aria-hidden="true" className="absolute right-5 top-40 w-[min(19rem,calc(100%-2.5rem))] rounded-3xl border border-white/15 bg-[#f7f7fa]/95 p-5 text-[#17151f] shadow-2xl backdrop-blur-md sm:right-[8%] sm:top-[24%]">
       <p className="text-xs font-semibold text-[#6d4aff]">Hushwork</p>
       <p className="mt-2 text-lg font-semibold">Send the digest?</p>
       <p className="mt-1 text-sm text-[#5b5868]">Top 5 leads, to your inbox. Gmail, Sheets.</p>
@@ -100,7 +100,7 @@ function Approve({ t }) {
 // Step 3: the morning briefing lands as a notification.
 function Rest({ t }) {
   return (
-    <div aria-hidden="true" className="absolute right-5 top-28 w-[min(22rem,calc(100%-2.5rem))] sm:right-[6%] sm:top-[22%]">
+    <div aria-hidden="true" className="absolute right-5 top-40 w-[min(22rem,calc(100%-2.5rem))] sm:right-[6%] sm:top-[24%]">
       <AnimatePresence>
         {t > 0.35 && (
           <motion.div key="toast" initial={{ y: -40, opacity: 0, scale: 0.96 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: -24, opacity: 0 }} transition={SPRING}
@@ -126,16 +126,16 @@ function Words({ step, index, p }) {
   const opacity = useTransform(p, [a, a + f, b - f, b], [index === 0 ? 1 : 0, 1, 1, index === N - 1 ? 1 : 0]);
   return (
     <motion.div className="absolute inset-x-0 bottom-20 z-10 mx-auto max-w-6xl px-5 text-white sm:bottom-24" style={{ y, opacity }}>
-      <p className="text-xs font-medium uppercase tracking-[0.22em] text-white/70"><span className="tabular-nums">{step.num}</span> / 0{N}</p>
+      <p className="text-sm font-medium uppercase tracking-[0.22em] text-white/90"><span className="tabular-nums">{step.num}</span> / 0{N}</p>
       <h3 className="mt-3"><FilmTitle text={step.title} /></h3>
-      <p className="mt-5 max-w-md text-lg font-extralight leading-relaxed text-white/85">{step.body}</p>
+      <p className="mt-5 max-w-md text-lg font-light leading-relaxed text-white">{step.body}</p>
     </motion.div>
   );
 }
 
 const Scrims = () => (
   <>
-    <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(to_top,rgba(0,0,0,0.85)_0%,rgba(0,0,0,0.35)_45%,rgba(0,0,0,0)_70%)]" />
+    <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(to_top,rgba(0,0,0,0.9)_0%,rgba(0,0,0,0.55)_45%,rgba(0,0,0,0)_72%)]" />
     <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(to_right,rgba(0,0,0,0.55)_0%,rgba(0,0,0,0)_55%)]" />
   </>
 );
@@ -154,8 +154,8 @@ export default function HowItWorks() {
 
   return (
     <section id="how" aria-labelledby="how-heading" className="relative bg-black text-white">
-      <h2 id="how-heading" className="pointer-events-none absolute inset-x-0 top-24 z-30 mx-auto max-w-6xl px-5 text-xs font-medium uppercase tracking-[0.22em] text-white/70">
-        How it works <span className="text-white/40">· Three steps, no code</span>
+      <h2 id="how-heading" className="pointer-events-none absolute inset-x-0 top-24 z-30 mx-auto max-w-6xl px-5 text-sm font-medium uppercase tracking-[0.22em] text-white/90 [text-shadow:0_1px_8px_rgba(0,0,0,0.8)]">
+        How it works <span className="hidden text-white/75 sm:inline">· Three steps, no code</span>
       </h2>
       {reduce ? (
         <div>
@@ -164,21 +164,22 @@ export default function HowItWorks() {
               <CameraFilm shots={[SHOTS[i * 2]]} still />
               <Scrims />
               <div className="absolute inset-x-0 bottom-20 z-10 mx-auto max-w-6xl px-5 text-white sm:bottom-24">
-                <p className="text-xs font-medium uppercase tracking-[0.22em] text-white/70"><span className="tabular-nums">{s.num}</span> / 0{N}</p>
+                <p className="text-sm font-medium uppercase tracking-[0.22em] text-white/90"><span className="tabular-nums">{s.num}</span> / 0{N}</p>
                 <h3 className="mt-3"><FilmTitle text={s.title} /></h3>
-                <p className="mt-5 max-w-md text-lg font-extralight leading-relaxed text-white/85">{s.body}</p>
+                <p className="mt-5 max-w-md text-lg font-light leading-relaxed text-white">{s.body}</p>
               </div>
             </div>
           ))}
         </div>
       ) : (
-        <div ref={track} className="relative h-[520vh]">
+        <div ref={track} className="relative h-[360vh]">
           <div className="sticky top-0 h-dvh overflow-hidden">
             <CameraFilm shots={SHOTS} progress={p} />
             <Scrims />
             <Live t={t} />
             {STEPS.map((s, i) => <Words key={s.num} step={s} index={i} p={p} />)}
-            <FilmReel items={reel} progress={p} active={active} />
+            <FilmReel items={reel} progress={p} active={active} track={track} starts={CH.map(([a]) => a)} />
+            <SkipFilm to="#plugin" />
           </div>
         </div>
       )}
