@@ -4,8 +4,6 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Btn } from "../../ui";
 import { Icon } from "../../icons";
-import { useMotionPause } from "../../MotionProvider";
-import { usePrefersReducedMotion } from "../../usePrefersReducedMotion";
 import { listDeployProjects, saveAlerts } from "@/lib/actions/dev";
 import AlertRadar from "./AlertRadar";
 import { Dot, Panel, PanelHead, Problem, ago, call, field, mono } from "./bits";
@@ -26,8 +24,6 @@ function Toggle({ checked, onChange, children, disabled = false, hint }) {
 
 export default function AlertsTab({ alerts, keys, setTab }) {
   const router = useRouter();
-  const { paused } = useMotionPause();
-  const reduce = usePrefersReducedMotion();
   const saved = alerts.settings;
   const sentryKey = keys.some((key) => key.id === "sentry" && key.last4);
   const vercelKey = keys.some((key) => key.id === "vercel" && key.last4);
@@ -78,7 +74,7 @@ export default function AlertsTab({ alerts, keys, setTab }) {
             </div>
             <span className="flex items-center gap-2 text-[13px] text-mute"><Dot tone={on ? "good" : "mute"} pulse={on} />{on ? "Watching" : "Not watching"}</span>
           </div>
-          <AlertRadar alerts={alerts.recent} on={on} ping={ping} still={paused || reduce} onOpen={open} />
+          <AlertRadar alerts={alerts.recent} on={on} ping={ping} still onOpen={open} />
         </Panel>
         <Panel>
           <PanelHead title="Recent alerts" sub="Only what went wrong after the first look" />

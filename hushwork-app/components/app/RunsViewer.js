@@ -231,7 +231,6 @@ export default async function RunsViewer({ searchParams }) {
   // For the progress bar: steps that do something (not a trigger or a note), and how many of them are done.
   const counted = selected.live ? [] : selected.results.map((step, index) => stepState(step, index, doneAt, stoppedAt, unknownAt)).filter((state) => state !== "nothing");
   const doneCount = counted.filter((state) => state === "done").length;
-  const mood = selectedOutcome.key === "completed" ? "good" : selectedOutcome.key === "stopped" ? "bad" : "";
   const needCount = withOutcome.filter(({ outcome }) => needsYou(outcome)).length;
   const doneRuns = withOutcome.filter(({ outcome }) => outcome.key === "completed" || outcome.key === "partial").length;
   const groups = [
@@ -241,11 +240,11 @@ export default async function RunsViewer({ searchParams }) {
 
   return (
     <>
-    <RunsKeys ids={withOutcome.map(({ run }) => run.id)} current={selected.id} mood={mood} />
+    <RunsKeys ids={withOutcome.map(({ run }) => run.id)} current={selected.id} />
     <Reveal as="dl" className="mt-6 grid grid-cols-3 gap-3">
       {[["Needs you", needCount, "you"], ["Done", doneRuns, "good"], ["Shown", withOutcome.length, "quiet"]].map(([label, value, tone]) => (
         <RevealItem key={label} className="rounded-2xl border border-line bg-surface/85 px-4 py-3 shadow-sm backdrop-blur-sm">
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-mute"><span aria-hidden="true" className={`h-2 w-2 rounded-full ${DOT[tone]} ${tone === "you" && value > 0 ? "hw-pulse-dot" : ""}`} />{label}</dt>
+          <dt className="flex items-center gap-1.5 text-xs font-medium text-mute"><span aria-hidden="true" className={`h-2 w-2 rounded-full ${DOT[tone]}`} />{label}</dt>
           <dd className="mt-1 text-2xl font-semibold tracking-tight"><CountUp value={value} /></dd>
         </RevealItem>
       ))}

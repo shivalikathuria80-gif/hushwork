@@ -4,8 +4,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { AnimatePresence, motion } from "motion/react";
 import { Btn } from "../../ui";
 import { Icon } from "../../icons";
-import { useMotionPause } from "../../MotionProvider";
-import { usePrefersReducedMotion } from "../../usePrefersReducedMotion";
 import { checkDeployPages, deployChangelog, explainDeployFailure, listDeployProjects, loadDeploys } from "@/lib/actions/dev";
 import DeployMap from "./DeployMap";
 import { Dot, NoteText, Panel, PanelHead, Problem, ago, call, field, mono } from "./bits";
@@ -161,8 +159,6 @@ function Detail({ deploy, project, example }) {
 export default function DeployWatch({ keys, setTab }) {
   const hasKey = Boolean(keys.find((key) => key.id === "vercel")?.last4);
   const example = !hasKey;
-  const { paused } = useMotionPause();
-  const reduce = usePrefersReducedMotion();
   const [projects, setProjects] = useState([]);
   const [projectId, setProjectId] = useState("");
   const [paths, setPathsState] = useState("/");
@@ -257,7 +253,7 @@ export default function DeployWatch({ keys, setTab }) {
           <Metric label="Building now" value={building} tone={building ? "accent" : null} />
         </div>
         <div className="relative">
-          <DeployMap deployments={deployments} selected={selected} onSelect={pick} still={paused || reduce} label={`${deployments.length} deploys, newest on the right. The list below has the same deploys.`} />
+          <DeployMap deployments={deployments} selected={selected} onSelect={pick} still label={`${deployments.length} deploys, newest on the right. The list below has the same deploys.`} />
           {example && <p className="absolute bottom-3 right-4 rounded-full border border-line bg-surface/90 px-3 py-1 font-mono text-[10.5px] uppercase tracking-[0.08em] text-mute">Example · not your data</p>}
         </div>
       </Panel>

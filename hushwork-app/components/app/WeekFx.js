@@ -1,54 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { animate, motion, useInView } from "motion/react";
-import { usePrefersReducedMotion } from "../usePrefersReducedMotion";
-import { pulse } from "./AppScene";
-import WeekScene from "./WeekScene";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { minutesText } from "@/lib/week-time";
 
-// The moving parts of "Your week" (app/app/week/page.js). Built in the 21st.dev style (spotlight cards, a light running round
-// the border, number tickers) by hand, because that site cannot be reached from where this is built. Each stands still with
-// reduce motion on, and the 3D towers also stop with the Pause switch.
+// The parts of "Your week" (app/app/week/page.js). They used to glow, count up, grow and draw 3D towers; on 2026-12-25 the
+// owner found the app too busy, so they are plain and still now.
 
-// A card with a soft glow that follows the pointer. The glow is a colour change, not movement, so it stays with reduce motion.
-export function SpotlightCard({ children, className = "", beam = false, as = "div", ...rest }) {
-  const ref = useRef(null);
+export function SpotlightCard({ children, className = "", beam, as = "div", ...rest }) {
   const Tag = as;
-  const onMove = (e) => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    el.style.setProperty("--mx", `${e.clientX - r.left}px`);
-    el.style.setProperty("--my", `${e.clientY - r.top}px`);
-  };
-  return (
-    <Tag ref={ref} onPointerMove={onMove} className={`group/spot relative isolate overflow-hidden rounded-2xl border border-line bg-surface/90 shadow-sm ${beam ? "hw-beam" : ""} ${className}`} {...rest}>
-      <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 opacity-0 transition-opacity duration-300 group-hover/spot:opacity-100" style={{ background: "radial-gradient(320px circle at var(--mx, 50%) var(--my, 0%), color-mix(in oklab, var(--accent) 16%, transparent), transparent 65%)" }} />
-      {children}
-    </Tag>
-  );
+  return <Tag className={`relative rounded-2xl border border-line bg-surface shadow-sm ${className}`} {...rest}>{children}</Tag>;
 }
 
-// A number of minutes that counts up when it first comes into view: "1 h 25 min".
+// A number of minutes: "1 h 25 min".
 export function TimeUp({ minutes, className = "" }) {
-  const ref = useRef(null);
-  const inView = useInView(ref, { once: true });
-  const reduce = usePrefersReducedMotion();
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (reduce || !inView) { el.textContent = minutesText(minutes); return; }
-    const controls = animate(0, minutes, { duration: 1.4, ease: [0.22, 1, 0.36, 1], onUpdate: (v) => { el.textContent = minutesText(v); } });
-    return () => controls.stop();
-  }, [minutes, inView, reduce]);
-  return <span ref={ref} className={`tabular-nums ${className}`}>{minutesText(minutes)}</span>;
-}
-
-// When the page opens, the app's backdrop rolls out a green ring if anything was done this week.
-export function WeekPulse({ good }) {
-  useEffect(() => { if (good) { const id = setTimeout(() => pulse("good"), 700); return () => clearTimeout(id); } }, [good]);
-  return null;
+  return <span className={`tabular-nums ${className}`}>{minutesText(minutes)}</span>;
 }
 
 const DOT = { good: "bg-success", you: "bg-accent", bad: "bg-error", quiet: "bg-line-strong", preview: "bg-accent-edge" };
@@ -85,9 +50,6 @@ export function WeekChart({ dots }) {
 
   return (
     <div>
-      <div className="relative h-[210px] sm:h-[320px]">
-        {days && <WeekScene days={days.map((day) => day.tones)} focus={focus} className="absolute inset-0" />}
-      </div>
       <ol aria-label="Runs per day" className="grid grid-cols-7 gap-1.5 sm:gap-2">
         {(days ?? Array.from({ length: 7 }, () => null)).map((day, i) => {
           const counts = day ? ORDER.map((tone) => [tone, day.tones.filter((t) => t === tone).length]).filter(([, n]) => n > 0) : [];
@@ -100,10 +62,10 @@ export function WeekChart({ dots }) {
             >
               <span className="text-[11px] font-medium text-mute sm:text-xs">{day?.label ?? " "}</span>
               <span className="mt-0.5 text-base font-semibold tabular-nums sm:text-lg">{day ? total : " "}</span>
-              {/* A tiny bar for each day, so the shape of the week reads without the 3D view. */}
-              <span aria-hidden="true" className="mt-1 flex h-8 w-2.5 flex-col-reverse overflow-hidden rounded-full bg-raised">
+              {/* A bar for each day, so the shape of the week reads at a glance. */}
+              <span aria-hidden="true" className="mt-2 flex h-24 w-3 flex-col-reverse sm:h-32 overflow-hidden rounded-full bg-raised">
                 {counts.map(([tone, n]) => (
-                  <motion.span key={tone} className={`${DOT[tone]} w-full origin-bottom`} style={{ height: `${(n / most) * 100}%` }} initial={{ scaleY: 0 }} animate={{ scaleY: 1 }} transition={{ type: "spring", stiffness: 140, damping: 18, delay: 0.3 + i * 0.06 }} />
+                  <span key={tone} className={`${DOT[tone]} w-full`} style={{ height: `${(n / most) * 100}%` }} />
                 ))}
               </span>
               {day && <span className="sr-only">{`${day.long}: ${total} ${total === 1 ? "run" : "runs"}${counts.length ? `, ${counts.map(([tone, n]) => `${n} ${WORDS[tone]}`).join(", ")}` : ""}`}</span>}
@@ -120,14 +82,12 @@ export function WeekChart({ dots }) {
   );
 }
 
-// A bar that grows to its share when it comes into view (the "By workflow" list).
+// A bar showing each workflow's share (the "By workflow" list).
 export function GrowBar({ parts, total, most }) {
-  const ref = useRef(null);
-  const inView = useInView(ref, { once: true });
   return (
-    <span ref={ref} aria-hidden="true" className="flex h-2 overflow-hidden rounded-full bg-raised" style={{ width: `${Math.max(12, (total / Math.max(1, most)) * 100)}%` }}>
+    <span aria-hidden="true" className="flex h-2 overflow-hidden rounded-full bg-raised" style={{ width: `${Math.max(12, (total / Math.max(1, most)) * 100)}%` }}>
       {ORDER.map((tone) => (parts[tone] ? (
-        <motion.span key={tone} className={`${DOT[tone]} h-full origin-left`} style={{ width: `${(parts[tone] / total) * 100}%` }} initial={{ scaleX: 0 }} animate={inView ? { scaleX: 1 } : { scaleX: 0 }} transition={{ type: "spring", stiffness: 90, damping: 20, delay: 0.1 }} />
+        <span key={tone} className={`${DOT[tone]} h-full`} style={{ width: `${(parts[tone] / total) * 100}%` }} />
       ) : null))}
     </span>
   );

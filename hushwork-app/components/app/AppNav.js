@@ -2,7 +2,6 @@
 
 import { useActionState, useRef, useState } from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
 import { usePathname, unstable_rethrow } from "next/navigation";
 import { Btn, Logo } from "../ui";
 import { Icon } from "../icons";
@@ -23,10 +22,9 @@ function NavLink({ href, icon, children, onNavigate, exact = false }) {
       href={href} onClick={onNavigate} aria-current={active ? "page" : undefined}
       className={`group relative flex h-11 items-center gap-3 rounded-xl px-3 text-[15px] transition-colors duration-120 ease-standard ${active ? "font-medium text-ink" : "text-mute hover:bg-raised hover:text-ink active:bg-line"}`}
     >
-      {/* The highlight slides from the old page's link to the new one. */}
-      {active && <motion.span layoutId="app-nav-active" aria-hidden="true" className="absolute inset-0 -z-10 rounded-xl bg-accent-subtle" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+      {active && <span aria-hidden="true" className="absolute inset-0 -z-10 rounded-xl bg-accent-subtle" />}
       {active && <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-text" />}
-      <span className="transition-transform duration-200 ease-standard group-hover:scale-110"><Icon name={icon} size={18} /></span>{children}
+      <span><Icon name={icon} size={18} /></span>{children}
     </Link>
   );
 }
@@ -49,8 +47,18 @@ function SignOutButton() {
   );
 }
 
+// The pages folded under "More" in the sidebar.
+const MORE = [
+  ["/app/calendar", "Calendar", "Calendar"],
+  ["/app/week", "FileBarChart", "Your week"],
+  ["/app/links", "Link", "Start links"],
+  ["/app/dev", "Code", "Developer"],
+];
+
 export default function AppNav({ userBadge }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const moreActive = MORE.some(([href]) => pathname === href || pathname.startsWith(href + "/"));
   const menuButtonRef = useRef(null);
   const close = () => setOpen(false);
   // Escape closes the phone menu and puts the keyboard cursor back on the menu button, so it is not lost.
@@ -88,11 +96,16 @@ export default function AppNav({ userBadge }) {
           <NavLink href="/app/builder" icon="Workflow" onNavigate={close}>Builder</NavLink>
           <div aria-hidden="true" className="my-2 border-t border-line" />
           <NavLink href="/app/runs" icon="History" onNavigate={close}>Runs</NavLink>
-          <NavLink href="/app/calendar" icon="Calendar" onNavigate={close}>Calendar</NavLink>
-          <NavLink href="/app/links" icon="Link" onNavigate={close}>Start links</NavLink>
-          <NavLink href="/app/week" icon="FileBarChart" onNavigate={close}>Your week</NavLink>
           <NavLink href="/app/connections" icon="Plug" onNavigate={close}>Connections</NavLink>
-          <NavLink href="/app/dev" icon="Code" onNavigate={close}>Developer</NavLink>
+          {/* Fewer links on show (2026-12-25): the less-used pages fold away under More, which opens by itself on one of them. */}
+          <details open={moreActive || undefined} className="group/more">
+            <summary className="flex h-11 cursor-pointer list-none items-center gap-3 rounded-xl px-3 text-[15px] text-mute transition-colors duration-120 hover:bg-raised hover:text-ink [&::-webkit-details-marker]:hidden">
+              <Icon name="ChevronDown" size={18} className="-rotate-90 group-open/more:rotate-0" />More
+            </summary>
+            <div className="flex flex-col gap-1 pl-3">
+              {MORE.map(([href, icon, label]) => <NavLink key={href} href={href} icon={icon} onNavigate={close}>{label}</NavLink>)}
+            </div>
+          </details>
         </nav>
         <div className="flex flex-col gap-1">
           <NavLink href="/docs" icon="FileText" onNavigate={close}>Docs</NavLink>

@@ -3,7 +3,7 @@ import { Btn } from "../ui";
 import { Icon } from "../icons";
 import RunTime from "./RunTime";
 import { CountUp, Reveal, RevealItem } from "./RunMotion";
-import { SpotlightCard, TimeUp, WeekChart, WeekPulse, GrowBar } from "./WeekFx";
+import { SpotlightCard, TimeUp, WeekChart, GrowBar } from "./WeekFx";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { readSavedResults, SETUP_MESSAGE } from "@/lib/run-engine";
@@ -81,14 +81,13 @@ export default async function WeekRecap() {
 
   return (
     <>
-      <WeekPulse good={recap.stepsDone > 0} />
       <Reveal className="mt-8 grid gap-4">
         {/* The headline: time given back, with the guess spelled out. */}
         <RevealItem>
-          <SpotlightCard beam className="p-5 sm:p-6">
+          <SpotlightCard className="p-5 sm:p-6">
             <p className="text-sm font-medium text-mute">Time Hushwork gave back, last 7 days</p>
             <p className="mt-1 text-[length:clamp(2.5rem,6vw,3.75rem)] font-bold leading-none tracking-[-0.03em]">
-              <span className="hw-shimmer-text">~<TimeUp minutes={recap.minutes} /></span>
+              <span>~<TimeUp minutes={recap.minutes} /></span>
             </p>
             <p className="mt-3 max-w-[60ch] text-[15px]">{weekLine(recap)}</p>
             <p className="mt-2 text-xs text-mute">
@@ -108,7 +107,7 @@ export default async function WeekRecap() {
         <RevealItem>
           <SpotlightCard as="section" aria-labelledby="days-heading" className="p-4 sm:p-5">
             <h2 id="days-heading" className="text-lg font-semibold tracking-tight">Day by day</h2>
-            <p className="text-sm text-mute">One dot for each run, quiet checks included. Point at a day to light it up.</p>
+            <p className="text-sm text-mute">Runs per day, quiet checks included.</p>
             <WeekChart dots={recap.dots} />
           </SpotlightCard>
         </RevealItem>
@@ -127,7 +126,7 @@ export default async function WeekRecap() {
         <div className="mt-6 grid gap-4 md:grid-cols-2">
           <SpotlightCard as="section" aria-labelledby="needs-heading" className="p-4 sm:p-5">
             <h2 id="needs-heading" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
-              {recap.needsYou.length > 0 && <span aria-hidden="true" className="hw-pulse-dot h-2 w-2 rounded-full bg-accent" />}Needs you
+              {recap.needsYou.length > 0 && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-accent" />}Needs you
             </h2>
             {recap.needsYou.length === 0 ? (
               <p className="mt-2 text-sm text-mute">Nothing is waiting. Every run this week finished or stayed a practice run.</p>

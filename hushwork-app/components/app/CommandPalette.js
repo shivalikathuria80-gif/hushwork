@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Icon } from "../icons";
 import { useMotionPause } from "../MotionProvider";
-import PaletteOrb from "./PaletteOrb";
 import { pulse } from "./AppScene";
 import { buildItems, search } from "@/lib/palette";
 import { loadPalette } from "@/lib/actions/palette";
@@ -26,7 +25,6 @@ export default function CommandPalette() {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
-  const [keys, setKeys] = useState(0); // counts key presses, for the orb
   const input = useRef(null);
   const back = useRef(null); // where the keyboard was before opening
   const id = useId();
@@ -104,16 +102,15 @@ export default function CommandPalette() {
           <button type="button" tabIndex={-1} aria-label="Close" onClick={close} className="absolute inset-0 cursor-default bg-ink/30 backdrop-blur-[3px] dark:bg-black/50" />
           <motion.div
             role="dialog" aria-modal="true" aria-label="Search Hushwork" onKeyDown={onKeyDown}
-            className="hw-glass hw-beam relative w-full max-w-xl overflow-hidden rounded-2xl shadow-2xl"
-            initial={{ opacity: 0, y: -14, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8, scale: 0.98 }}
-            transition={{ type: "spring", stiffness: 420, damping: 32 }}
+            className="hw-glass relative w-full max-w-xl overflow-hidden rounded-2xl shadow-2xl"
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}
           >
             <div className="flex items-center gap-3 border-b border-line px-4">
-              <PaletteOrb energy={keys} empty={query.trim() !== "" && shown.length === 0} className="h-10 w-10 shrink-0" />
+              <Icon name="Search" size={18} className="shrink-0 text-mute" />
               <input
                 ref={input} value={query} role="combobox" aria-expanded="true" aria-controls={`${id}-list`} aria-autocomplete="list"
                 aria-activedescendant={shown[active] ? `${id}-${active}` : undefined}
-                onChange={(e) => { setQuery(e.target.value); setActive(0); setKeys((n) => n + 1); setNote(""); }}
+                onChange={(e) => { setQuery(e.target.value); setActive(0); setNote(""); }}
                 placeholder="Search pages, workflows, or type a command" aria-label="Search"
                 className="h-14 min-w-0 flex-1 bg-transparent text-[16px] outline-none! shadow-none! placeholder:text-mute"
               />
@@ -134,7 +131,7 @@ export default function CommandPalette() {
                       onPointerMove={() => setActive(i)} onClick={() => choose(item)}
                       className="relative flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5"
                     >
-                      {on && <motion.span layoutId="palette-active" aria-hidden="true" className="absolute inset-0 -z-10 rounded-xl bg-accent-subtle" transition={{ type: "spring", stiffness: 520, damping: 38 }} />}
+                      {on && <span aria-hidden="true" className="absolute inset-0 -z-10 rounded-xl bg-accent-subtle" />}
                       <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${on ? "bg-accent text-on-accent" : "bg-raised text-mute"} transition-colors duration-150`}>
                         <Icon name={busy === item.id ? "Loader2" : item.icon} size={16} className={busy === item.id ? "hw-spin" : ""} />
                       </span>
@@ -142,7 +139,7 @@ export default function CommandPalette() {
                         <span className="block truncate text-sm font-medium">{item.title}</span>
                         <span className="block truncate text-xs text-mute">{item.hint}</span>
                       </span>
-                      {on && <motion.span initial={{ opacity: 0, x: -4 }} animate={{ opacity: 1, x: 0 }} className="text-accent-text"><Icon name="ArrowRight" size={16} /></motion.span>}
+                      {on && <span className="text-accent-text"><Icon name="ArrowRight" size={16} /></span>}
                     </div>
                   </li>
                 );

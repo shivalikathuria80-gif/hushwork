@@ -4,8 +4,6 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { AnimatePresence, motion } from "motion/react";
 import { Btn } from "../../ui";
 import { Icon } from "../../icons";
-import { useMotionPause } from "../../MotionProvider";
-import { usePrefersReducedMotion } from "../../usePrefersReducedMotion";
 import { explainDevError, listDevErrors, postErrorIssue } from "@/lib/actions/dev";
 import ErrorMap from "./ErrorMap";
 import { Dot, Panel, PanelHead, Problem, ago, call, field, mono } from "./bits";
@@ -168,8 +166,6 @@ function Detail({ issue, example, repos }) {
 export default function ErrorWatch({ keys, repos, setTab }) {
   const sentry = keys.find((key) => key.id === "sentry");
   const hasKey = Boolean(sentry?.last4);
-  const { paused } = useMotionPause();
-  const reduce = usePrefersReducedMotion();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
@@ -221,7 +217,7 @@ export default function ErrorWatch({ keys, repos, setTab }) {
         </div>
         {error && <div className="relative px-4"><Problem who="Sentry">{error}</Problem></div>}
         <div className="relative">
-          <ErrorMap issues={issues} selected={selected} focusKind={focus} onSelect={pick} still={paused || reduce} label={`${issues.length} errors in ${groups.length} kinds. The list below has the same errors.`} />
+          <ErrorMap issues={issues} selected={selected} focusKind={focus} onSelect={pick} still label={`${issues.length} errors in ${groups.length} kinds. The list below has the same errors.`} />
           <div className="pointer-events-none absolute left-4 top-4 hidden w-44 space-y-2 md:block">
             <Metric label="Events · 24h" value={total.toLocaleString()} tone={total ? "bad" : "good"} />
             <Metric label="People hit" value={people.toLocaleString()} tone={people ? "warn" : "good"} />
