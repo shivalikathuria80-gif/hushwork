@@ -8,9 +8,9 @@ import { fileURLToPath } from "node:url";
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "supabase");
 // The tables that belong to one person each. (waitlist is public-insert-only and usage_counters is reached through a function: both are checked elsewhere.)
-const PER_PERSON = { "workflows.sql": "workflows", "runs.sql": "runs", "connections.sql": "connections", "schedules.sql": "schedules", "memory.sql": "workflow_memories", "skills.sql": "enabled_bundles", "agent.sql": "agent_state", "api-tokens.sql": "api_tokens", "oauth.sql": "oauth_grants", "hooks.sql": "hooks", "app-events.sql": "app_watches", "notify.sql": "notify_settings", "dev-panel.sql": "dev_keys", "dev-standup.sql": "dev_standup", "dev-alerts.sql": "dev_alerts" };
+const PER_PERSON = { "workflows.sql": "workflows", "runs.sql": "runs", "connections.sql": "connections", "schedules.sql": "schedules", "memory.sql": "workflow_memories", "skills.sql": "enabled_bundles", "agent.sql": "agent_state", "api-tokens.sql": "api_tokens", "oauth.sql": "oauth_grants", "hooks.sql": "hooks", "app-events.sql": "app_watches", "notify.sql": "notify_settings", "dev-panel.sql": "dev_keys", "dev-standup.sql": "dev_standup", "dev-alerts.sql": "dev_alerts", "invoices.sql": "invoices" };
 // Files with more than one per-person table (each is checked the same way, on its own part of the file).
-const MORE = { "notify.sql": ["push_subscriptions", "approve_links"], "dev-panel.sql": ["dev_repos", "dev_log"], "dev-standup.sql": ["dev_standup_notes"] };
+const MORE = { "notify.sql": ["push_subscriptions", "approve_links"], "dev-panel.sql": ["dev_repos", "dev_log"], "dev-standup.sql": ["dev_standup_notes"], "invoices.sql": ["invoice_reminders"] };
 const read = (file) => fs.readFileSync(path.join(dir, file), "utf8").replace(/\r\n/g, "\n");
 const noComments = (sql) => sql.split("\n").filter((line) => !line.trim().startsWith("--")).join("\n");
 
@@ -30,7 +30,7 @@ for (const [file, table] of [...Object.entries(PER_PERSON), ...Object.entries(MO
     const policies = sql.match(/create policy[\s\S]*?;\n/g) ?? [];
     assert.ok(policies.length >= 2, "has policies");
     // a policy that reads its own table makes Postgres stop with error 42P17 ("infinite recursion detected in policy"): such a rule has to be a trigger
-    for (const policy of policies) assert.ok(!new RegExp(`from public\\.${table}\\b`, "i").test(policy), `a policy must not look inside its own table: ${policy.slice(0, 60)}`);
+    for (const policy of policies.filter((one) => new RegExp(`on public\\.${table}\\b`).test(one))) assert.ok(!new RegExp(`from public\\.${table}\\b`, "i").test(policy), `a policy must not look inside its own table: ${policy.slice(0, 60)}`);
     for (const policy of policies) {
       assert.match(policy, /\(select auth\.uid\(\)\) = user_id/, `a policy checks the owner: ${policy.slice(0, 60)}`);
       assert.match(policy, /to authenticated/, "only for signed-in people");
@@ -77,6 +77,18 @@ test("the new tables: workflow memories and enabled bundles cap the rows per per
   assert.match(skills, /unique \(user_id, bundle_id\)/);
   assert.match(skills, /bundle_id ~ '\^\[a-z\]\[a-z0-9-\]\{1,39\}\$'/);
   assert.ok(!/grant update/.test(skills), "a row is on or off: nothing to update");
+});
+
+test("Get Paid: a reminder can be claimed once, only on the person's own open invoice, and a settled one can never change", () => {
+  const sql = noComments(read("invoices.sql"));
+  assert.match(sql, /create unique index invoice_reminders_once on public\.invoice_reminders \(invoice_id, stage\) where status in \('pending', 'done'\);/, "the atomic claim");
+  assert.match(sql, /i\.id = invoice_id and i\.user_id = \(select auth\.uid\(\)\) and i\.status = 'open'/);
+  assert.match(sql, /grant insert \(invoice_id, stage, recipient, subject, body\) on public\.invoice_reminders/, "a reminder always starts as pending");
+  assert.match(sql, /grant update \(status, outcome\) on public\.invoice_reminders/, "the words that were sent cannot be rewritten");
+  assert.ok(!/grant[^;]*delete[^;]*invoice_reminders/.test(sql), "history goes only with its invoice");
+  assert.match(sql, /if old\.status <> 'pending' then\s+raise exception/);
+  assert.match(sql, /create trigger invoice_reminders_settled before update/);
+  assert.match(sql, /count\(\*\) from public\.invoices t where t\.user_id = new\.user_id\) >= 200/, "the cap is a trigger");
 });
 
 test("the pause switch table: signed-in people can only READ it, nobody can change it from the app, the public gets nothing", () => {

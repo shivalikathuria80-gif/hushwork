@@ -160,6 +160,15 @@ How it works, the tools and the safety rules: [reference/plugin.md](reference/pl
 
 A link opens `/a/<code>`: a page that shows the exact words the step will send. Opening it does nothing; only the Approve button does the step, with the same "changed since you read it" check as the Runs page. One link = one step, works once, for 48 hours; only its hash is stored. "Cancel them" in Settings stops every open link at once.
 
+## 12h. Get paid (one paste, before the code goes live)
+
+The Get paid page (`/app/get-paid`) needs two tables.
+
+1. Paste `supabase/invoices.sql` into Supabase (SQL Editor, New query, paste, Run). Once only. Nothing to add on Vercel: it uses the Composio key that is already there.
+2. Until it is pasted the page says one setup step is left, and nothing else is affected.
+3. Try it for real once: on Connections make sure **Gmail (send)** is connected, add an invoice with your OWN second email address as the client and a due day last week, press **Approve and send**, and check it arrived. Reply from that address, then press **Check for replies**: the invoice should say "Client replied". Delete the invoice afterwards.
+4. If Check for replies fails but sending works, Gmail (send) was connected before Gmail search was added: press Disconnect and Connect once on Connections.
+
 ## 12d. After the 2026-10-25 update: reconnect Stripe (and Slack)
 
 Stripe invoices and Slack messages are extra read-only tools on the same sign-in as Stripe and Slack. A sign-in made before only allowed the first tool. On the Connections page press **Disconnect** and then **Connect** for Stripe (and for Slack if you use it). Nothing else is needed.

@@ -20,6 +20,8 @@ Every personal table has **row-level security (RLS)**: a rule inside the databas
 | `schedules` | when one workflow runs by itself | `schedules.sql` |
 | `connections` | an encrypted sign-in token for Linear or Google | `connections.sql` |
 | `workflow_memories` | a short fact the AI may use | `memory.sql` |
+| `invoices` | an unpaid (or paid) invoice on the Get Paid page | `invoices.sql` |
+| `invoice_reminders` | one reminder email that was started: its words and how it ended | `invoices.sql` |
 | `enabled_bundles` | a Skill Bundle a person turned on | `skills.sql` |
 | `usage_counters` | how many times someone used a limited thing | `usage.sql` |
 | `app_controls` | an on/off switch for the whole app | `app-controls.sql` |

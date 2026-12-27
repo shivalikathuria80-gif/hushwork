@@ -307,7 +307,7 @@ test("Composio: the key is read only in composio-env.js (server-only, never NEXT
   const env = files.find((file) => file.name === "lib/connectors/composio-env.js").text;
   assert.match(env, /^import "server-only";/m);
   const importers = files.filter((file) => /from\s+["']@\/lib\/connectors\/composio-env["']/.test(file.text)).map((file) => file.name);
-  assert.deepEqual(importers.sort(), ["app/app/connections/page.js", "app/app/settings/page.js", "components/app/dev/DevData.js", "lib/actions/account.js", "lib/actions/composio.js", "lib/actions/dev.js", "lib/actions/notify.js", "lib/agent/check.js", "lib/app-event-read.js", "lib/connections/composio-flow.js", "lib/dev/alerts-run.js", "lib/dev/standup-run.js", "lib/run-core.js", "lib/schedule-notify.js", "lib/schedule-tick.js", "lib/skills/connection-status.js"]);
+  assert.deepEqual(importers.sort(), ["app/app/connections/page.js", "app/app/settings/page.js", "components/app/GetPaidData.js", "components/app/dev/DevData.js", "lib/actions/account.js", "lib/actions/composio.js", "lib/actions/dev.js", "lib/actions/notify.js", "lib/agent/check.js", "lib/app-event-read.js", "lib/connections/composio-flow.js", "lib/dev/alerts-run.js", "lib/dev/standup-run.js", "lib/get-paid-core.js", "lib/run-core.js", "lib/schedule-notify.js", "lib/schedule-tick.js", "lib/skills/connection-status.js"]);
   for (const name of importers) assert.ok(!/^\s*["']use client["']/m.test(files.find((file) => file.name === name).text), `${name} must not be browser code`);
   const client = files.find((file) => file.name === "lib/connectors/composio.js").text.replace(/^\s*\/\/.*$/gm, "");
   assert.deepEqual(client.match(/\/tools\/execute\/[^`"']*/g), ["/tools/execute/${app.tool}", "/tools/execute/${tool}", "/tools/execute/${action.tool}", "/tools/execute/${second.tool}"], "the tools that run are the lookups in the apps list and the actions in the actions list (and the second call of an action that needs two, written in that same action's entry)");
@@ -501,4 +501,20 @@ test("Skill Bundles add no new power: turning one on only saves drafts, uses the
   assert.ok(!/from\("|fetch\(|process\.env/.test(bundles), "the registry is plain data: no database, no web calls, no settings");
   const page = files.find((file) => file.name === "app/app/templates/page.js").text;
   assert.ok(page.includes("<Suspense") && page.includes("requireUser()"), "the page reads the session inside Suspense");
+});
+
+test("Get Paid: the actions ask who is calling first, the core never decides that, and a reminder is claimed in the database before Gmail is asked", () => {
+  const text = (name) => files.find((file) => file.name === name).text;
+  const actions = text("lib/actions/get-paid.js");
+  assert.match(actions, /^"use server";/);
+  for (const body of actions.split("export async function ").slice(1)) assert.match(body, /await asUser\(\)/, body.slice(0, 30));
+  assert.ok(actions.includes("const asUser = async () => ({ user: await requireUser(), supabase: await createClient() });"));
+  const core = text("lib/get-paid-core.js");
+  assert.ok(!/^\s*["']use server["']/m.test(core) && !/requireUser\(|createClient\(|supabase\/admin/.test(core));
+  const send = core.slice(core.indexOf("export async function sendReminder"));
+  const order = ["load(supabase", "isPaused(", "input?.seen !== invoicePrint(", "checkToday(", "standing(", "checkWords(", "getComposioKey(", "lookForReply(", "takeActionSlot(", '.insert({ invoice_id', "runActionTool("].map((call) => send.indexOf(call));
+  assert.ok(order.every((index) => index > 0));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.ok(send.includes('action: findAction("gmail_send"), values: { target: invoice.client_email'), "the address always comes from the saved invoice, never from the browser");
+  assert.ok(!/ai\/agent|ai\/key/.test(core + text("lib/get-paid.js")), "no AI is involved");
 });

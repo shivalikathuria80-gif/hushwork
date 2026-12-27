@@ -4,7 +4,7 @@
 > **Partner file:** [`PROJECT.md`](PROJECT.md) (what Hushwork is and how it works today).
 > **This repository is public:** no secrets, keys or private details here.
 
-Last updated: 2026-10-24
+Last updated: 2026-12-27
 
 ## How to use this log
 
@@ -63,7 +63,7 @@ Last updated: 2026-10-24
 | D-019 | Service-role key only for the scheduler and Delete my account | ✅ | 2026-10-20 |
 | D-020 | GitHub Actions as the free scheduler clock | 🔁 by D-031 | 2026-10-23 |
 | D-021 | Move AI usage limits into the database | ✅ | 2026-10-23 |
-| D-022 | First product slice = Invoice Chaser | 🟡 | 2026-10-14 |
+| D-022 | First product slice = Invoice Chaser | ✅ built as D-062 | 2026-10-14 |
 | D-023 | Domain `hushwork.in`: which registrar? | ❓ | 2026-10-19 |
 | D-024 | Google verification for Gmail/Drive: when? | ❓ | 2026-10-23 |
 | D-025 | Brand violet: loud or quieter ink-violet? | ❓ | 2026-10-14 |
@@ -97,6 +97,7 @@ Last updated: 2026-10-24
 | D-053 | The Hushwork Agent: always on once turned on; looks at connected apps at 9:00, 13:00, 17:00; up to 3 notes on the workspace; read-only; emails only on news | ✅ | 2026-11-01 |
 | D-054 | Public launch: Sign up and Log in replace the waitlist; Hushwork's own Google connection paused for everyone but the owner (GOOGLE_ONLY_FOR) until Google approves; Composio Google stays on | ✅ | 2026-11-02 |
 | D-055 | Agents: describe a task in one sentence on the Agents page; Hushwork plans it, saves it (a workflow with kind = agent), schedules it if the sentence says when, and runs it once; writing steps still wait for Approve | ✅ | 2026-11-06 |
+| D-062 | Get Paid: one page for late invoices, four template reminders, each approved, never sent twice, stopped by a reply | ✅ | 2026-12-27 |
 
 ---
 
@@ -606,3 +607,17 @@ Last updated: 2026-10-24
 - **Privacy:** `/privacy#google-user-data` (Limited Use statement, access, use, sharing, storage, deletion) and an in-product notice under the Google card on Connections.
 - **Left in place:** `lib/connectors/google-gmail.js` and `google-drive.js` (now unused readers, kept with their tests) in case the owner later goes through the restricted review.
 - **Next action:** the owner follows the submission kit in project files (`Hushwork app/google-review/`): verify hushwork.in in Search Console, fill the consent screen, record the demo video, submit in Cloud Console. People who connected Google before keep a token with the old scopes until they Disconnect and Connect again.
+
+### D-062: Get Paid, Hushwork's one clear job for freelancers (2026-12-27)
+
+- **Status:** ✅ Approved (the owner chose it; it is the Invoice Chaser of D-022)
+- **Decision:** `/app/get-paid` shows who owes the person, how late they are, and the next reminder ready to approve. Four reminders at 1, 7, 14 and 30 days late, always in order and at least 5 days apart.
+- **Reason:** many templates but no customers yet. One page that does one job is easier to understand than a library.
+- **The words are fixed templates, not AI:** nothing can be invented about money, and every word can be edited before it is sent.
+- **Never twice:** the reminder is saved as started BEFORE Gmail is asked, and a partial unique index (`invoice_reminders_once`, one pending-or-done row per invoice and stage) refuses the second one, whatever the tab, click or server. A dropped connection stays unknown and only the person settles it (same idea as D-040).
+- **A reply stops it:** before every reminder after the first, Gmail is searched for mail from that client since the last one. Found: not sent. Could not look: not sent, unless the person presses Send without checking. Only the time of the reply is kept.
+- **Card numbers:** the general `looksSensitive` check refuses any 13 digits in a row, which would refuse most bank accounts and IBANs. Here a long number is refused only when it passes the check-digit test of a payment card (`holdsSecret` in `lib/get-paid.js`). Secret keys are refused as everywhere.
+- **Not built on purpose:** automatic sending, a notice when a reminder becomes ready, reading invoices from Stripe (no Stripe), currency conversion, any claim that Hushwork caused a payment.
+- **Options considered:** making it a workflow template (no list, no memory of what was sent), AI-written reminders (could invent a detail).
+- **Where:** `supabase/invoices.sql`, `lib/get-paid.js` (rules and words), `lib/get-paid-core.js` (sending and replies), `lib/actions/get-paid.js`, `components/app/GetPaid*.js`, `InvoiceForm.js`, `content/docs/get-paid.md`.
+- **Next action:** the owner runs `supabase/invoices.sql` and merges, then sends one real reminder to an address of their own.

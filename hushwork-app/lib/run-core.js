@@ -261,6 +261,15 @@ function spendSlot(limits, userId, now, auto = false) {
   limits.day.take(userId, now);
 }
 
+// One slot of the "sent actions" allowance (3 a minute, 15 a day, memory and database), for a send that is not a step of a run: a Get Paid reminder
+// (lib/get-paid-core.js). It is the SAME allowance as Approve on the Runs page, so no page adds extra sends. Returns a sentence, or "" when there was room.
+export async function takeActionSlot(supabase, userId) {
+  const now = Date.now();
+  const refused = limitError(actionLimits(), userId, now, "sent actions") || (await dbLimitError(supabase, "action", 3, 15, "sent actions"));
+  if (!refused) spendSlot(actionLimits(), userId, now);
+  return refused;
+}
+
 // Saves what really happened as a separate "live" run. Best effort: the real action already happened, so a failure to
 // save is reported but never turned into "it failed".
 const insertLive = (supabase, run, record) => supabase
@@ -298,7 +307,7 @@ const markPending = (supabase, run, step) => markStep(supabase, run, step, "pend
 // A refusal Hushwork can SEE (a clear "no") is marked failed, so the step can be tried again. A dropped connection or a busy server is not a clear
 // answer (the other app may have done it), so the step stays "pending" (unknown).
 const UNSURE = new Set([COMPOSIO_FAILED.network, COMPOSIO_FAILED.busy, LINEAR_CREATE_FAILED.busy, LINEAR_CREATE_FAILED.network, SHEETS_FAILED.busy, SHEETS_FAILED.network]);
-const isUnsure = (result) => result?.unsure === true || UNSURE.has(result?.error);
+export const isUnsure = (result) => result?.unsure === true || UNSURE.has(result?.error);
 async function afterFailedWrite(supabase, run, step, message, result) {
   if (isUnsure(result)) return { error: `${message} Hushwork could not tell whether it went through, so this step is marked unknown and will not be sent again by itself.` };
   await markStep(supabase, run, step, "failed", message);

@@ -7,6 +7,7 @@
 
 export const PAGES = [
   { id: "page:home", title: "Home", hint: "Your workflows and the box to describe a chore", icon: "Sparkles", href: "/app", words: "workflows start" },
+  { id: "page:get-paid", title: "Get paid", hint: "Who owes you, and the next reminder to approve", icon: "Receipt", href: "/app/get-paid", words: "invoice invoices overdue late unpaid client owes money payment reminder chase" },
   { id: "page:agents", title: "Agents", hint: "Agents that run on a schedule", icon: "Bot", href: "/app/agents", words: "schedule automate" },
   { id: "page:templates", title: "Templates", hint: "Ready-made workflows and packs", icon: "ListTodo", href: "/app/templates", words: "examples packs library" },
   { id: "page:runs", title: "Runs", hint: "What ran, and what waits for your OK", icon: "History", href: "/app/runs", words: "history approve results" },

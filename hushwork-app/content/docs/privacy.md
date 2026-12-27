@@ -29,13 +29,17 @@ Hushwork refuses to send text that looks like a card number or a secret key to t
 
 **Settings, then Memory** lets you save short facts such as "Timezone: India (IST)". Only facts you wrote yourself are given to the AI, as background and never as orders. They are sent to Groq with your AI requests (plans and Ask the AI steps), but not beside an MCP server. Text that looks like a secret is refused. See [Memory](/docs/memory).
 
+## Get paid
+
+Invoices you add on the **Get paid** page (client name, email, amount, due day, your payment words) and the reminders you approved are kept in the database. Composio passes each approved reminder to your Gmail. To see whether a client replied, Hushwork asks Gmail for emails from that one address since your last reminder and keeps only the time of the newest one. None of this goes to the AI. See [Get paid](/docs/get-paid).
+
 ## No passwords for other apps
 
 Hushwork never asks for or stores your password for Linear, Google, Slack or any other app. You sign in on the app's own page (or Composio's page) and press Allow. Linear and Google permissions are kept scrambled. Composio apps are held by Composio.
 
 ## Download and delete
 
-- **Download my data** (in Settings) gives you one file with your workflows, your 500 newest runs, your schedules and your Memory facts. Saved app connections are never included, because they hold sign-in permissions.
+- **Download my data** (in Settings) gives you one file with your workflows, your 500 newest runs, your schedules, your Memory facts and your Get paid invoices. Saved app connections are never included, because they hold sign-in permissions.
 - **Delete my account** (in Settings) removes your workflows, runs, schedules and saved connections together, and disconnects the apps you connected through Composio. You type the words "delete my account" to confirm.
 
 To remove a waitlist email, open an issue on the project's GitHub issues page.

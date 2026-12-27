@@ -41,7 +41,8 @@ Press **Download my data** to save one JSON file (a plain text file that other p
 - your workflows,
 - your 500 newest runs,
 - your schedules,
-- the facts saved in Memory.
+- the facts saved in Memory,
+- your Get paid invoices and their reminders.
 
 Saved app connections are **never** in it, because they hold sign-in tokens that never leave the server.
 

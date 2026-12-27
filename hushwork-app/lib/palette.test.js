@@ -25,7 +25,7 @@ test("score prefers exact, then starts, then word starts, then letters in order"
 });
 
 test("search ranks the best match first and finds things by their extra words", () => {
-  assert.deepEqual(search(items, "invoice").map((item) => item.id).sort(), ["need:r2", "run:w2"]);
+  assert.deepEqual(search(items, "invoice").map((item) => item.id).sort(), ["need:r2", "page:get-paid", "run:w2"]);
   assert.equal(search(items, "gmail")[0].id, "page:connections");
   assert.equal(search(items, "dark")[0].id, "do:theme");
   assert.equal(search(items, "qqqq").length, 0);

@@ -12,6 +12,7 @@ export const DOC_GROUPS = [
   {
     title: "Using Hushwork",
     pages: [
+      { slug: "get-paid", title: "Get paid: late invoices and reminders" },
       { slug: "agents", title: "Agents: describe it and it runs" },
       { slug: "agent", title: "Your Hushwork Agent" },
       { slug: "workspace", title: "The workspace: describe a chore" },

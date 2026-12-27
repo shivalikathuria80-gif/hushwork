@@ -4,7 +4,7 @@
 > **Its partner file:** [`DECISIONS.md`](DECISIONS.md), the list of what has been decided and why.
 > **This repository is public.** Never write keys, passwords, private customer details or anything secret in this file.
 
-Last updated: 2026-10-24 (after the actions, schedules, packs and safety work)
+Last updated: 2026-12-27 (Get Paid added)
 
 ---
 
@@ -34,10 +34,11 @@ Tagline: *"Describe the task. Hushwork handles it."* / *"Quiet work, done."*
 | Users | The owner only. Early access, no customers yet. Waitlist is open |
 | Sign-in, drafts, runs, Builder | Built and working online |
 | Templates | 33 ready-made workflows in 5 packs (Everyday, Finance, Marketing, Coding, Design), every one really works with your apps |
+| Get Paid (`/app/get-paid`) | Built and tested with stand-ins, not yet with a real Gmail. Needs `supabase/invoices.sql`. Unpaid invoices, how late they are, four template reminders sent only on Approve, stopped by a reply (D-062) |
 | Real actions (always after Approve) | Web calls; Linear (read + create a task); Google Calendar, Gmail (read), Drive (read), Sheets (add a row); 22 more apps through Composio (19 connectable): read one thing from each, and send an email, a Slack message, a GitHub issue, a Todoist task, a Calendar event, a Notion page |
 | Scheduled runs | Working. A Supabase clock (`pg_cron`) asks the app every minute; a schedule can be made from the Builder's Start step |
 | Safety extras | Failure emails, leaked-password check, rate limits (partly in the database), "Test all my connections", Download my data, Delete my account, Terms page |
-| Tests | 554 automated tests (`npm test`), including tests that run the real server code with a pretend database and Composio |
+| Tests | 820 automated tests (`npm test`), including tests that run the real server code with a pretend database and Composio |
 | Domain | Wants `hushwork.in`, registrar not chosen yet |
 
 ## 4. Architecture (how it works)
@@ -120,7 +121,7 @@ Tagline: *"Describe the task. Hushwork handles it."* / *"Quiet work, done."*
 |---|---|---|
 | 1 | Try Slack, GitHub and Linear-create with real accounts (use "Test all my connections", then one real Approve each) | Email, calendar, Notion and Google are proven; these have only been tested with pretend servers |
 | 2 | Watch a few real scheduled runs (Runs page + the failure email) | The clock works, but long-running real use has not been seen |
-| 3 | Choose the first product slice (Invoice Chaser is proposed; `Chase unpaid invoices` now works with Stripe) | Gives the product a clear first job |
+| 3 | Try Get Paid (D-062) with one real reminder and one real reply (`docs/deploy.md` 12h), then show it to a few freelancers | It is the product's clear first job, and nobody but tests has used it |
 | 4 | Buy the domain `hushwork.in`, then follow `docs/deploy.md` section 13 | Branding and Google verification need a real address |
 | 5 | Decide about Google's verification | Until then only listed test users can connect Gmail and Drive |
 | 6 | Set a monthly spending cap in the Groq account | The only whole-site protection against a surprise AI bill (D-037) |

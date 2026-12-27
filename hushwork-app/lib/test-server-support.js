@@ -41,7 +41,10 @@ export function makeFakeSupabase({ asUser = null, workflows = [], emails = {}, r
         const unique = client.unique?.[this.name]; // columns that may not repeat, like a real UNIQUE constraint (set by a test)
         if (unique && table.some((row) => unique.every((column) => row[column] === (this.values[column] ?? (column === "user_id" && asUser && !admin ? asUser : undefined))))) return { data: null, error: { code: "23505" } };
         tick += 1000;
-        const row = { id: randomUUID(), created_at: new Date(tick).toISOString(), ...(asUser && !admin ? { user_id: asUser } : {}), ...this.values };
+        // `defaults` = values the real table fills in by itself; `refuse(row, table)` = the error code of a rule only the real database has (both set by a test)
+        const row = { id: randomUUID(), created_at: new Date(client.now?.() ?? tick).toISOString(), ...(asUser && !admin ? { user_id: asUser } : {}), ...client.defaults?.[this.name], ...this.values };
+        const refused = client.refuse?.[this.name]?.(row, table);
+        if (refused) return { data: null, error: { code: refused } };
         table.push(row);
         return this.wantsRows ? { data: [{ ...row }], error: null } : { error: null };
       }

@@ -17,7 +17,8 @@ The counts for AI use, sent actions, Linear tasks and sheet rows live in the dat
 | Ask the AI steps (lookup summaries share this allowance) | 3 | 15 |
 | Lookups (Linear, Calendar, Gmail, Drive, apps), each kind counted on its own | 5 | 30 |
 | Web calls | 5 | 30 |
-| Sent actions (Do something in another app) | 3 | 15 |
+| Sent actions (Do something in another app, and Get paid reminders) | 3 | 15 |
+| Looks for a client's reply (Get paid) | 6 | 60 |
 | Created Linear tasks | 3 | 15 |
 | Added Google Sheet rows | 5 | 30 |
 
@@ -41,6 +42,7 @@ A watch check that comes due during quiet hours is skipped and moves on to its n
 | Steps in one plan | 12 |
 | Schedules | 10 per person, one per workflow |
 | Memory facts | 50 |
+| Invoices in Get paid | 200 |
 | Skill bundles turned on | 20 |
 | Email addresses added at once with Email several people | 8 |
 | Steps done by Auto mode in one run | 20 |
