@@ -53,7 +53,7 @@ export default function SettingsPage() {
       <section id="plugin-settings" aria-labelledby="plugin-heading" className="mt-8 scroll-mt-20">
         <h2 id="plugin-heading" className="text-xl font-semibold leading-[1.35] tracking-tight">Chatbot plugin</h2>
         <div className="mt-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-          <p className="mb-3 text-sm text-mute">Use Hushwork from Claude or another AI chatbot. To connect, add <code className="rounded bg-raised px-1.5 py-0.5 text-[13px] text-ink">{PLUGIN_ADDRESS}</code> as a custom connector in the chatbot and press Connect. The steps are also on your <Link href="/app">home page</Link>.</p>
+          <p className="mb-3 text-sm text-mute">Use Hushwork from Claude or another AI chatbot. To connect, add <code className="rounded bg-raised px-1.5 py-0.5 text-[13px] text-ink">{PLUGIN_ADDRESS}</code> as a custom connector in the chatbot and press Connect. The steps are also on your <Link href="/app/workflows">Workflows page</Link>.</p>
           <h3 className="text-[15px] font-semibold">Connected chatbots</h3>
           <p className="mb-2 text-sm text-mute">Chatbots you connected with their own Connect button. Disconnect one to cut it off at once.</p>
           <Suspense fallback={<span aria-hidden="true" className="block h-12 w-full rounded-md bg-raised" />}>

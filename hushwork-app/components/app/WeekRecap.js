@@ -118,7 +118,7 @@ export default async function WeekRecap() {
           <p className="font-semibold">Nothing ran this week yet.</p>
           <p className="mt-1 text-sm text-mute">Describe a chore on the home page, or give an agent a schedule. Every run shows up here.</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <Btn href="/app" size="sm" icon="Plus">New workflow</Btn>
+            <Btn href="/app/builder" size="sm" icon="Plus">New workflow</Btn>
             <Btn href="/app/agents" size="sm" variant="secondary" icon="Bot">Agents</Btn>
           </div>
         </div>

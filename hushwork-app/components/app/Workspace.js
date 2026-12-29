@@ -10,7 +10,7 @@ import { TEMPLATES } from "@/lib/templates";
 // opens it, the chatbot plugin, a short row of templates that really work, then the saved workflows (rendered on the server and
 // passed in as `children`). Anything that used to fill the box (the agent's "Do this", a draft) now opens the Builder instead,
 // through useFillComposer(): a sentence goes to Hushwork AI (?ask=), a saved draft opens on the canvas (?draft=).
-const FillContext = createContext(() => {});
+export const FillContext = createContext(() => {});
 export const useFillComposer = () => useContext(FillContext);
 
 // Four templates that can really do something (they say what they need). The rest are on the Templates page.
@@ -18,8 +18,8 @@ const WORKING = TEMPLATES.filter((template) => template.needs).slice(0, 4);
 const IDEAS = ["Every Friday, chase my unpaid Stripe invoices", "Every weekday, list today's meetings and email me", "Tell me which emails need a reply"];
 
 // `ai` is { enabled } from the server (AiWorkspace.js): only whether Hushwork AI is on, never the key.
-// `top` (optional) is shown first (the always-on agent). `plugin` (optional) is the chatbot plugin box.
-export default function Workspace({ children, ai, top = null, plugin = null }) {
+// `plugin` (optional) is the chatbot plugin box.
+export default function Workspace({ children, ai, plugin = null }) {
   const router = useRouter();
   const fill = (text, plan, draft) => {
     if (draft?.id) router.push(`/app/builder?draft=${encodeURIComponent(draft.id)}`);
@@ -28,7 +28,6 @@ export default function Workspace({ children, ai, top = null, plugin = null }) {
 
   return (
     <FillContext value={fill}>
-      {top}
       <div>
           <Link id="task" href="/app/builder" className="group relative block overflow-hidden rounded-3xl border border-line bg-surface p-5 shadow-sm transition-shadow duration-200 hover:shadow-md sm:p-6">
             <span className="flex items-center gap-3">

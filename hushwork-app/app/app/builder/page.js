@@ -80,7 +80,7 @@ function Notice({ title, children }) {
       <p className="flex items-center gap-2 font-medium"><Icon name="CircleAlert" className="shrink-0 text-error" />{title}</p>
       <p className="mt-1 text-[15px] text-mute">{children}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Btn href="/app#drafts" variant="secondary" size="sm">Your workflows</Btn>
+        <Btn href="/app/workflows" variant="secondary" size="sm">Your workflows</Btn>
         <Btn href="/app/builder" size="sm" icon="Plus">Start a new workflow</Btn>
       </div>
     </div>

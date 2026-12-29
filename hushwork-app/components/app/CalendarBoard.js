@@ -244,7 +244,7 @@ export default function CalendarBoard({ items, runs, schedulesMissing }) {
         <p className="mt-2 max-w-[55ch] text-sm text-mute">Say when in the sentence, like &ldquo;every weekday at 8, sum up my day&rdquo;, or set a schedule on any workflow on the home page.</p>
         <div className="mt-5 flex flex-wrap gap-2">
           <Link href="/app/agents" className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-sm font-bold text-bg hover:bg-ink/85"><Icon name="Bot" size={16} />Make an agent</Link>
-          <Link href="/app#drafts" className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 text-sm font-bold hover:bg-raised">Schedule a workflow</Link>
+          <Link href="/app/workflows" className="inline-flex h-11 items-center gap-2 rounded-full border border-line px-5 text-sm font-bold hover:bg-raised">Schedule a workflow</Link>
         </div>
       </motion.div>
     );

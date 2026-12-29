@@ -4,7 +4,7 @@
 > **Partner file:** [`PROJECT.md`](PROJECT.md) (what Hushwork is and how it works today).
 > **This repository is public:** no secrets, keys or private details here.
 
-Last updated: 2026-12-27
+Last updated: 2026-12-29
 
 ## How to use this log
 
@@ -98,6 +98,7 @@ Last updated: 2026-12-27
 | D-054 | Public launch: Sign up and Log in replace the waitlist; Hushwork's own Google connection paused for everyone but the owner (GOOGLE_ONLY_FOR) until Google approves; Composio Google stays on | ✅ | 2026-11-02 |
 | D-055 | Agents: describe a task in one sentence on the Agents page; Hushwork plans it, saves it (a workflow with kind = agent), schedules it if the sentence says when, and runs it once; writing steps still wait for Approve | ✅ | 2026-11-06 |
 | D-062 | Get Paid: one page for late invoices, four template reminders, each approved, never sent twice, stopped by a reply | ✅ | 2026-12-27 |
+| D-063 | The home page is a chat that does whole jobs in many steps, in the person's folder and apps; 50 playbooks; a small Windows app | ✅ | 2026-12-29 |
 
 ---
 
@@ -621,3 +622,17 @@ Last updated: 2026-12-27
 - **Options considered:** making it a workflow template (no list, no memory of what was sent), AI-written reminders (could invent a detail).
 - **Where:** `supabase/invoices.sql`, `lib/get-paid.js` (rules and words), `lib/get-paid-core.js` (sending and replies), `lib/actions/get-paid.js`, `components/app/GetPaid*.js`, `InvoiceForm.js`, `content/docs/get-paid.md`.
 - **Next action:** the owner runs `supabase/invoices.sql` and merges, then sends one real reminder to an address of their own.
+
+### D-063: The home page is a chat that does whole jobs (2026-12-29)
+
+- **Status:** ✅ Approved (the owner asked for it)
+- **Decision:** `/app` is a chat. It plans, uses tools many times, checks its work and hands over files. The old home page is `/app/workflows`. The always-on agent's notes show at the top of an empty chat.
+- **Reason:** one-step workflows could not do real office work, and nobody could tell what Hushwork was for.
+- **The page runs the loop, not the server:** each AI step is one short request, so a long job never hits a server time limit, Stop works at once, and files stay on the person's computer.
+- **Asking first:** every change in a folder and every action in an app shows a card with the exact content. App actions reuse practice runs and `approveStep`, so the old rules (section 6 of PROJECT.md) hold. The AI has no approve tool.
+- **Code runs in a sandboxed frame with no network,** so a trick inside a file cannot send data out. A web address the person did not type is asked about first, for the same reason.
+- **The number check:** in tests the AI added up in its head and was wrong. A number that no tool returned and the person did not type is now refused twice, then shown as a warning on the card.
+- **"Teaching" = playbooks:** the model is not retrained. The right playbook (`lib/chat/skills.js`) is put in the request.
+- **Not built on purpose:** running programs or commands on the computer, cross-device chats (would need a table), PDF and PowerPoint output, image reading.
+- **Options considered:** Electron (about 100 MB; WebView2 is 1 MB), an agent framework (one loop is enough).
+- **Next action:** a paid Groq plan with a cap; sign the .exe; one real email from the chat.

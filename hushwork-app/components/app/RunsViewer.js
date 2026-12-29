@@ -106,7 +106,7 @@ function Notice({ icon, title, children }) {
       <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent-subtle text-accent-text"><Icon name={icon} size={18} /></span>
       <p className="mt-3 font-semibold">{title}</p>
       <div className="mt-1 text-sm leading-relaxed text-mute">{children}</div>
-      <Btn href="/app#drafts" size="sm" variant="secondary" className="mt-4">Go to your workflows</Btn>
+      <Btn href="/app/workflows" size="sm" variant="secondary" className="mt-4">Go to your workflows</Btn>
     </div>
   );
 }

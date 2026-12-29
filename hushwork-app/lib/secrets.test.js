@@ -40,7 +40,7 @@ test("lib/ai/key.js is marked server-only and is imported only by server code", 
   const key = files.find((file) => file.name === "lib/ai/key.js").text;
   assert.match(key, /^import "server-only";/m);
   const importers = files.filter((file) => /from\s+["'](?:@\/lib\/ai\/key|(?:\.\.?\/)+(?:lib\/)?(?:ai\/)?key)(?:\.js)?["']/.test(file.text)).map((file) => file.name);
-  assert.deepEqual(importers.sort(), ["app/api/mcp/route.js", "lib/actions/agents.js", "lib/actions/copilot.js", "lib/actions/dev.js", "lib/actions/plan.js", "lib/agent/check.js", "lib/ai-status.js", "lib/dev/standup-run.js", "lib/run-core.js"]); // the code that calls the AI (plans, agents, steps, the agent's look, the Builder's Hushwork AI chat, the developer panel), and the helper that tells pages only "on or off"
+  assert.deepEqual(importers.sort(), ["app/api/mcp/route.js", "lib/actions/agents.js", "lib/actions/chat.js", "lib/actions/copilot.js", "lib/actions/dev.js", "lib/actions/plan.js", "lib/agent/check.js", "lib/ai-status.js", "lib/dev/standup-run.js", "lib/run-core.js"]); // the code that calls the AI (plans, agents, steps, the agent's look, the Builder's Hushwork AI chat, the developer panel), and the helper that tells pages only "on or off"
   for (const name of importers) {
     const text = files.find((file) => file.name === name).text;
     assert.ok(!/^\s*["']use client["']/m.test(text), `${name} is browser code and must not import the key reader`);
@@ -86,7 +86,7 @@ test("previewPlan: 'use server' comes first and it asks who is calling before an
 
 test("web calls: only the Server Action imports the fetcher, the action checks who is calling first, and nothing else makes outside requests", () => {
   const importers = files.filter((file) => /from\s+["'](?:@\/lib\/connectors\/http|(?:\.\.?\/)+(?:connectors\/)?http)(?:\.js)?["']/.test(file.text)).map((file) => file.name).filter((name) => !name.endsWith(".test.js"));
-  assert.deepEqual(importers.sort(), ["lib/connectors/mcp.js", "lib/run-core.js"]); // the Server Action, and the MCP client (which sends through the same guarded request)
+  assert.deepEqual(importers.sort(), ["lib/chat/server-tools.js", "lib/connectors/mcp.js", "lib/run-core.js"]); // the chat reading a page (its action checks who is asking), the Server Action, and the MCP client (which sends through the same guarded request)
   const action = files.find((file) => file.name === "lib/run-core.js").text;
   const body = action.slice(action.indexOf("export async function approveWebCall"));
   assert.ok(body.indexOf("loadPracticeStep(") < body.indexOf("fetchPublic("), "the saved step is read before the address is fetched");
@@ -307,7 +307,7 @@ test("Composio: the key is read only in composio-env.js (server-only, never NEXT
   const env = files.find((file) => file.name === "lib/connectors/composio-env.js").text;
   assert.match(env, /^import "server-only";/m);
   const importers = files.filter((file) => /from\s+["']@\/lib\/connectors\/composio-env["']/.test(file.text)).map((file) => file.name);
-  assert.deepEqual(importers.sort(), ["app/app/connections/page.js", "app/app/settings/page.js", "components/app/GetPaidData.js", "components/app/dev/DevData.js", "lib/actions/account.js", "lib/actions/composio.js", "lib/actions/dev.js", "lib/actions/notify.js", "lib/agent/check.js", "lib/app-event-read.js", "lib/connections/composio-flow.js", "lib/dev/alerts-run.js", "lib/dev/standup-run.js", "lib/get-paid-core.js", "lib/run-core.js", "lib/schedule-notify.js", "lib/schedule-tick.js", "lib/skills/connection-status.js"]);
+  assert.deepEqual(importers.sort(), ["app/app/connections/page.js", "app/app/settings/page.js", "components/app/GetPaidData.js", "components/app/dev/DevData.js", "lib/actions/account.js", "lib/actions/chat.js", "lib/actions/composio.js", "lib/actions/dev.js", "lib/actions/notify.js", "lib/agent/check.js", "lib/app-event-read.js", "lib/connections/composio-flow.js", "lib/dev/alerts-run.js", "lib/dev/standup-run.js", "lib/get-paid-core.js", "lib/run-core.js", "lib/schedule-notify.js", "lib/schedule-tick.js", "lib/skills/connection-status.js"]);
   for (const name of importers) assert.ok(!/^\s*["']use client["']/m.test(files.find((file) => file.name === name).text), `${name} must not be browser code`);
   const client = files.find((file) => file.name === "lib/connectors/composio.js").text.replace(/^\s*\/\/.*$/gm, "");
   assert.deepEqual(client.match(/\/tools\/execute\/[^`"']*/g), ["/tools/execute/${app.tool}", "/tools/execute/${tool}", "/tools/execute/${action.tool}", "/tools/execute/${second.tool}"], "the tools that run are the lookups in the apps list and the actions in the actions list (and the second call of an action that needs two, written in that same action's entry)");
@@ -517,4 +517,14 @@ test("Get Paid: the actions ask who is calling first, the core never decides tha
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.ok(send.includes('action: findAction("gmail_send"), values: { target: invoice.client_email'), "the address always comes from the saved invoice, never from the browser");
   assert.ok(!/ai\/agent|ai\/key/.test(core + text("lib/get-paid.js")), "no AI is involved");
+});
+
+test("the chat: every action asks who is calling first, and only the person's button can approve", () => {
+  const action = files.find((file) => file.name === "lib/actions/chat.js").text;
+  const bodies = action.split("export async function ").slice(1);
+  assert.equal(bodies.length, 3);
+  for (const body of bodies) assert.match(body.split("\n")[1], /const user = await requireUser\(\);/);
+  const tools = files.find((file) => file.name === "lib/chat/server-tools.js").text;
+  assert.equal(tools.split('"approve_step"').length - 1, 1, "approve_step is called in decideStep and nowhere else");
+  assert.ok(!/console\.\w+\([^)]*(content|messages|args|details|asked)\b/.test(action), "nothing the person wrote goes into the server log");
 });

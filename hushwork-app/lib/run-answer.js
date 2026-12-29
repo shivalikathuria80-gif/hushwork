@@ -13,9 +13,11 @@ export async function findAnswer(supabase, userId, run) {
   const { data, error } = await supabase
     .from("runs").select("results")
     .eq("user_id", userId).eq("workflow_id", run.workflow_id).eq("mode", "live").gte("created_at", run.created_at)
-    .order("created_at", { ascending: false }).limit(10);
+    .order("created_at", { ascending: false }).limit(40);
   if (error || !Array.isArray(data)) return "";
-  for (const row of data) {
+  // The answer that came FROM this very run wins: the chat keeps many waiting runs in one workflow (lib/chat/server-tools.js), and each must send its own words.
+  const own = data.filter((row) => run.id && row.results?.[0]?.from === run.id);
+  for (const row of [...own, ...data]) {
     const first = Array.isArray(row.results) ? row.results[0] : null;
     if (first?.kind === "ai" && typeof first.answer === "string" && first.answer.trim()) return first.answer;
   }

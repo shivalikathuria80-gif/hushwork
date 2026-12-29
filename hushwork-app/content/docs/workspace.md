@@ -1,6 +1,6 @@
 # The workspace: describe a chore
 
-The Workspace is the home page of the app: you type a chore, see a plan, and save it as a draft.
+The home page is now [the chat](/docs/chat), and your saved workflows are on the **Workflows** page. This page explains how a chore becomes a workflow: you type it, see a plan, and save it as a draft.
 
 ## The box
 

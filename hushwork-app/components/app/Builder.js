@@ -331,7 +331,7 @@ export default function Builder({ initial, connections, runs = [], ai = { enable
       {/* The bar on top: where you are, the two tabs, and what you can do. */}
       <header className="sticky top-0 z-20 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line bg-bg/85 px-4 py-3 backdrop-blur-md sm:px-6">
         <div className="flex w-full min-w-0 items-center gap-2 text-[15px] sm:w-auto sm:flex-1">
-          <Link href="/app#drafts" className="hidden shrink-0 items-center gap-1.5 text-mute hover:text-ink sm:inline-flex"><Icon name="Folder" size={18} />Workflows</Link>
+          <Link href="/app/workflows" className="hidden shrink-0 items-center gap-1.5 text-mute hover:text-ink sm:inline-flex"><Icon name="Folder" size={18} />Workflows</Link>
           <span aria-hidden="true" className="hidden text-hint sm:inline">/</span>
           <label htmlFor="builder-name" className="sr-only">Name your workflow</label>
           <input

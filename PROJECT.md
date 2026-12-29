@@ -32,13 +32,15 @@ Tagline: *"Describe the task. Hushwork handles it."* / *"Quiet work, done."*
 | Live site | https://hushwork.in (docs: https://docs.hushwork.in; the old https://hushwork-six.vercel.app still answers). Vercel auto-deploys every push to `main` |
 | Code | https://github.com/shivalikathuria80-gif/hushwork, MIT license, checked by GitHub Actions on every push (tests + lint) |
 | Users | The owner only. Early access, no customers yet. Waitlist is open |
+| **Chat (`/app`, the home page)** | Takes a whole job and does many steps: plan, files in the person's folder, code for maths, connected apps, approval cards. 50 playbooks in 20 kinds of work (D-063). Tested with the real AI and a pretend account; not yet with a real Gmail send |
+| Windows app | `Hushwork.exe` (about 1 MB, WebView2), built by `desktop/build.ps1`, not signed yet |
 | Sign-in, drafts, runs, Builder | Built and working online |
 | Templates | 33 ready-made workflows in 5 packs (Everyday, Finance, Marketing, Coding, Design), every one really works with your apps |
 | Get Paid (`/app/get-paid`) | Built and tested with stand-ins, not yet with a real Gmail. Needs `supabase/invoices.sql`. Unpaid invoices, how late they are, four template reminders sent only on Approve, stopped by a reply (D-062) |
 | Real actions (always after Approve) | Web calls; Linear (read + create a task); Google Calendar, Gmail (read), Drive (read), Sheets (add a row); 22 more apps through Composio (19 connectable): read one thing from each, and send an email, a Slack message, a GitHub issue, a Todoist task, a Calendar event, a Notion page |
 | Scheduled runs | Working. A Supabase clock (`pg_cron`) asks the app every minute; a schedule can be made from the Builder's Start step |
 | Safety extras | Failure emails, leaked-password check, rate limits (partly in the database), "Test all my connections", Download my data, Delete my account, Terms page |
-| Tests | 820 automated tests (`npm test`), including tests that run the real server code with a pretend database and Composio |
+| Tests | About 840 automated tests (`npm test`), including tests that run the real server code with a pretend database and Composio |
 | Domain | Wants `hushwork.in`, registrar not chosen yet |
 
 ## 4. Architecture (how it works)
@@ -56,6 +58,8 @@ Tagline: *"Describe the task. Hushwork handles it."* / *"Quiet work, done."*
    tables: waitlist, workflows, runs, schedules, connections, usage_counters
    row-level security: each person only sees their own rows
 ```
+
+**The chat (D-063):** the page runs the loop (`components/app/chat/useChat.js`): `chatStep` asks the AI for ONE step, the page runs the tools it wants, and asks again until the job is done. File tools and code run in the browser (`lib/chat/folder.js`, `office.js`, `sandbox.js`); apps and web pages run on the server (`lib/chat/server-tools.js`). An action in an app is saved as an ordinary practice run and goes through the same `approveStep`. Teach it more in `lib/chat/skills.js`.
 
 **The life of a workflow:**
 
@@ -119,6 +123,7 @@ Tagline: *"Describe the task. Hushwork handles it."* / *"Quiet work, done."*
 
 | # | Priority | Why |
 |---|---|---|
+| 0 | Put Groq on a paid plan with a spending cap | The free plan gives about 300 AI steps a DAY for everybody together, which is 20 to 40 chat jobs |
 | 1 | Try Slack, GitHub and Linear-create with real accounts (use "Test all my connections", then one real Approve each) | Email, calendar, Notion and Google are proven; these have only been tested with pretend servers |
 | 2 | Watch a few real scheduled runs (Runs page + the failure email) | The clock works, but long-running real use has not been seen |
 | 3 | Try Get Paid (D-062) with one real reminder and one real reply (`docs/deploy.md` 12h), then show it to a few freelancers | It is the product's clear first job, and nobody but tests has used it |
@@ -129,6 +134,7 @@ Tagline: *"Describe the task. Hushwork handles it."* / *"Quiet work, done."*
 
 ## 8. Known problems and limits
 
+- **Chat:** chats live in one browser; no scans or photos; no PDF or PowerPoint output; the number check catches made-up figures, not wrong reasoning. `Hushwork.exe` is unsigned, so Windows warns about it.
 - **Not yet tried for real:** Slack and GitHub actions, Linear task creation, and the failure email. Each is covered by tests, and "Test all my connections" checks the connection itself.
 - **Limits that live in server memory:** lookups (Linear, Calendar, Gmail, Drive, apps), web calls, sign-in, sign-up, the waitlist and the whole-site AI cap. Each server counts alone and forgets on restart. AI, sent actions, Linear tasks and sheet rows also count in the database.
 - **Google app is in "Testing" mode:** only listed test users can connect, they must reconnect every 7 days, and they see a "not verified" warning.

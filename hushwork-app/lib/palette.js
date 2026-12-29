@@ -6,7 +6,8 @@
 //   href   go to this page;  action  one of the palette's own actions ("new", "theme", "motion", "run")
 
 export const PAGES = [
-  { id: "page:home", title: "Home", hint: "Your workflows and the box to describe a chore", icon: "Sparkles", href: "/app", words: "workflows start" },
+  { id: "page:home", title: "Chat", hint: "Give Hushwork a whole job, in your folder and apps", icon: "Sparkles", href: "/app", words: "home start ask folder files" },
+  { id: "page:workflows", title: "Workflows", hint: "Jobs you saved to run again", icon: "Workflow", href: "/app/workflows", words: "drafts saved home" },
   { id: "page:get-paid", title: "Get paid", hint: "Who owes you, and the next reminder to approve", icon: "Receipt", href: "/app/get-paid", words: "invoice invoices overdue late unpaid client owes money payment reminder chase" },
   { id: "page:agents", title: "Agents", hint: "Agents that run on a schedule", icon: "Bot", href: "/app/agents", words: "schedule automate" },
   { id: "page:templates", title: "Templates", hint: "Ready-made workflows and packs", icon: "ListTodo", href: "/app/templates", words: "examples packs library" },
@@ -22,7 +23,7 @@ export const PAGES = [
 ];
 
 export const ACTIONS = [
-  { id: "do:new", title: "New workflow", hint: "Describe a chore in one sentence", icon: "Plus", action: "new", words: "create add make" },
+  { id: "do:new", title: "New job", hint: "Describe it in the chat", icon: "Plus", action: "new", words: "create add make" },
   { id: "do:theme", title: "Switch light or dark mode", hint: "Changes the colours", icon: "Moon", action: "theme", words: "theme dark light colour color" },
   { id: "do:motion", title: "Pause or play animations", hint: "Stops the moving backgrounds", icon: "Pause", action: "motion", words: "motion animation stop calm" },
 ];

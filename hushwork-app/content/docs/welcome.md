@@ -1,10 +1,12 @@
 # What is Hushwork?
 
-Hushwork turns a weekly chore you describe in plain words into a short list of steps, and nothing is sent or created until you press Approve.
+Hushwork does office work for you: whole jobs in a chat, and weekly chores that run again by themselves. Nothing is sent, created or changed until you press Approve.
 
 ## What it does
 
-You write a chore the way you would say it. For example: "Every Friday, find my unpaid Stripe invoices and email me a reminder to review."
+**The chat** takes a whole job, like "reconcile these two files and write a summary for my accountant". It plans, reads your files and apps, does the work and checks it. See [The chat](/docs/chat).
+
+**Workflows** are for jobs that come back. You write a chore the way you would say it. For example: "Every Friday, find my unpaid Stripe invoices and email me a reminder to review."
 
 Hushwork (with help from an AI) turns that into a **plan**: a short list of steps, called a **workflow**. A step can:
 
@@ -28,8 +30,8 @@ There are two ways to skip the click, and both are your own choice, made on purp
 
 ## What Hushwork is not
 
-- It is not a chatbot. You do not talk to it all day.
-- It does not act on its own. Its AI can only read and write words. It cannot press buttons in your apps.
+- It is not a chatbot for small talk. You give it a job and get the finished thing back.
+- It does not act on its own. Its AI can read and prepare, but only you can press Approve.
 - It does not email your clients for you. The ready-made workflows send the email to you, so you can read it and decide.
 - It is not connected to everything. Some apps cannot be connected yet. The [Connections overview](/docs/connections) lists what works.
 
