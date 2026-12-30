@@ -99,6 +99,7 @@ Last updated: 2026-12-29
 | D-055 | Agents: describe a task in one sentence on the Agents page; Hushwork plans it, saves it (a workflow with kind = agent), schedules it if the sentence says when, and runs it once; writing steps still wait for Approve | ✅ | 2026-11-06 |
 | D-062 | Get Paid: one page for late invoices, four template reminders, each approved, never sent twice, stopped by a reply | ✅ | 2026-12-27 |
 | D-063 | The home page is a chat that does whole jobs in many steps, in the person's folder and apps; 50 playbooks; a small Windows app | ✅ | 2026-12-29 |
+| D-064 | The chat has two modes, Chat and Proactive agent; new tools make workflows, facts, invoices and switch the agent; the model company sits behind lib/ai/llm.js | ✅ | 2026-12-30 |
 
 ---
 
@@ -636,3 +637,13 @@ Last updated: 2026-12-29
 - **Not built on purpose:** running programs or commands on the computer, cross-device chats (would need a table), PDF and PowerPoint output, image reading.
 - **Options considered:** Electron (about 100 MB; WebView2 is 1 MB), an agent framework (one loop is enough).
 - **Next action:** a paid Groq plan with a cap; sign the .exe; one real email from the chat.
+
+### D-064: Proactive agent chat, more tools, one door to the model (2026-12-30)
+
+- **Status:** ✅ Approved (the owner asked for it: "turn the proactive agent into a full chat, a proactive agent chat and a standard chat, and give it more tools")
+- **Decision:** the chat has a mode switch. **Chat** is D-063 as it was. **Proactive agent** leads: its first answer to "Brief me now" reads every connected app at once (`scan_apps`, the same reading as the always-on agent's look), says what needs the person, prepares the work, and ends with up to 3 next moves shown as buttons (`NEXT:` lines, `nextMoves()` in `lib/chat/brain.js`). The always-on agent's notes card moved into the empty proactive chat, and its newest notes go into that mode's instructions as data.
+- **New tools (both modes):** `scan_apps` (all connected apps plus what could be connected), `create_workflow` (a sentence becomes a saved workflow through the AI planner, keyword plan when it is busy; opens at `/app/builder?draft=`), `remember` (a fact in Settings > Memory), `add_invoice` (a Get Paid invoice; the client's address must be one the person typed), `proactive_agent` (look now; switch on or off). Every tool that makes or switches something shows a card first (`needsYes` / `cardFor`), and the server refuses it without that yes. The AI still has no approve tool.
+- **One door to the model:** `lib/ai/llm.js` (`askModel`) talks to Groq or OpenRouter; `getChatAi()` in `lib/ai/key.js` picks the company from settings (`AI_PROVIDER`, `OPENROUTER_API_KEY`, `AI_MODELS`). Switching is two Vercel settings. Only the chat uses it so far; plans, the Builder's Hushwork AI and the agent's look still call Groq directly.
+- **Cost of the extra tools:** the free Groq model takes 8,000 tokens a minute, so the chat now keeps 7,000 characters of history (was 9,500). The test in `lib/chat/chat.test.js` checks the biggest request (proactive, three notes) still fits.
+- **Next action:** if the owner moves to OpenRouter, update the AI section of /privacy; move plans and the agent's look onto `lib/ai/llm.js` too.
+

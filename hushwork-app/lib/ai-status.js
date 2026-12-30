@@ -1,5 +1,6 @@
 import { io } from "next/cache";
-import { getGroqKey } from "./ai/key.js";
+import { getChatAi, getGroqKey } from "./ai/key.js";
+import { aiName } from "./ai/llm.js";
 import { AI_LIMITS } from "./ai/plan.js";
 
 // Is AI planning on, and how many AI plans does a person get a day? This is the ONLY thing pages and components learn
@@ -10,4 +11,10 @@ import { AI_LIMITS } from "./ai/plan.js";
 export async function aiStatus() {
   await io();
   return { enabled: Boolean(getGroqKey()), limit: AI_LIMITS.perUserDay };
+}
+
+// Which AI company reads the Hushwork chat ("Groq" or "OpenRouter"), for the line under the chat box. "" when AI is off. Never the key.
+export function chatAiName() {
+  const ai = getChatAi();
+  return ai ? aiName(ai) : "";
 }

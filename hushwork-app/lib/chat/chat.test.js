@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, beforeEach } from "node:test";
 import { CATEGORIES, SKILLS, findSkill, pickSkills } from "./skills.js";
-import { CHAT_LIMITS, CHAT_MODELS, CHAT_TOOLS, askGroq, cleanMessages, fit, resetResting, systemText, unfinished, unproven } from "./brain.js";
+import { CHAT_LIMITS, CHAT_MODELS, CHAT_TOOLS, askChat, askGroq, cardFor, findTool, needsYes, nextMoves, cleanMessages, fit, resetResting, systemText, unfinished, unproven } from "./brain.js";
 import { makeFolder, splitPath } from "./folder.js";
 import { csvToSheets, fileText, fromCsv, readSheets, safeFormula, toCsv, toRecords, unzip, writeDocx, writeXlsx } from "./office.js";
 import { decideStep, pageText, runServerTool } from "./server-tools.js";
@@ -21,7 +21,8 @@ test("every skill is short, belongs to a category, and its own example picks it"
 
 test("one request fits the free AI plan, and every step is answered", () => {
   const longest = [...SKILLS].sort((a, b) => b.how.length - a.how.length)[0];
-  const system = systemText({ asked: longest.ask, folder: { name: "x", files: Array(200).fill("a file name.docx") }, plan: Array(15).fill({ text: "step ".repeat(30), done: false }) });
+  // the proactive mode is the biggest: its own lines and three of the agent's notes
+  const system = systemText({ mode: "proactive", notes: Array(3).fill({ title: "t".repeat(80), why: "w".repeat(200) }), asked: longest.ask, folder: { name: "x", files: Array(200).fill("a file name.docx") }, plan: Array(15).fill({ text: "step ".repeat(30), done: false }) });
   const messages = [{ role: "user", content: "do it" }];
   for (let i = 0; i < 12; i += 1) messages.push({ role: "assistant", content: "", tool_calls: [{ id: `c${i}`, function: { name: "read_file", arguments: JSON.stringify({ path: "a.txt" }) } }] }, { role: "tool", tool_call_id: `c${i}`, content: "word ".repeat(1200) });
   const kept = fit(cleanMessages(messages));
@@ -156,4 +157,54 @@ test("the AI can never approve, and a web address it made up is asked about firs
   const deps = { approveStep: async (input) => { asked.push(input); return {}; } };
   await decideStep({ runId: "bad", step: 2, seen: "x", yes: "true" }, who, { ...deps, rejectStep: async () => ({}) }).catch(() => {});
   assert.equal(asked.length, 0); // only a real `true` approves
+});
+
+test("proactive mode: its own instructions and the agent's notes as data; NEXT lines become buttons", () => {
+  const system = systemText({ mode: "proactive", notes: [{ title: "Invoice <104> is late", why: "Ana owes 1,200" }] });
+  assert.match(system, /PROACTIVE AGENT/);
+  assert.match(system, /Invoice ‹104› is late/);
+  assert.doesNotMatch(systemText({}), /PROACTIVE/);
+  assert.deepEqual(nextMoves("Done.\n\nNEXT: Draft the reminder to Ana\n- **NEXT:** Make it a weekly agent\nNEXT: a\nNEXT: b"), { text: "Done.", next: ["Draft the reminder to Ana", "Make it a weekly agent", "a"] });
+  assert.deepEqual(nextMoves("No moves here."), { text: "No moves here.", next: [] });
+});
+
+test("every tool that makes something in the workspace waits for a yes, and its card says what", () => {
+  for (const name of ["create_agent", "create_workflow", "remember", "add_invoice", "write_file", "edit_file", "move_files", "delete_files"]) assert.equal(needsYes(findTool(name), {}), true, name);
+  assert.equal(needsYes(findTool("proactive_agent"), { what: "look_now" }), false);
+  assert.equal(needsYes(findTool("proactive_agent"), { what: "turn_on" }), true);
+  assert.equal(needsYes(findTool("scan_apps"), {}), false);
+  assert.match(cardFor(findTool("add_invoice"), { client_name: "Ana", client_email: "ana@example.com", amount: "1200", currency: "USD", due_on: "2026-12-01", from_name: "Sam" }).body, /Ana \(ana@example\.com\)[\s\S]*USD 1200, due 2026-12-01/);
+  assert.equal(cardFor(findTool("remember"), { name: "Rate", fact: "I charge 80 an hour" }).body, "Rate: I charge 80 an hour");
+});
+
+test("the model door: OpenRouter when chosen, its own models and headers; no key = off", async () => {
+  resetResting();
+  const seen = [];
+  const fetchImpl = async (url, init) => { seen.push({ url, init }); return new Response(JSON.stringify({ choices: [{ message: { content: "hi" } }] }), { status: 200 }); };
+  const answer = await askChat({ ai: { provider: "openrouter", key: "k", models: ["some/model"] }, system: "s", messages: [], fetchImpl });
+  assert.equal(answer.ok, true);
+  assert.match(seen[0].url, /openrouter\.ai/);
+  assert.equal(JSON.parse(seen[0].init.body).model, "some/model");
+  assert.equal(seen[0].init.headers["X-Title"], "Hushwork");
+  assert.deepEqual(await askChat({ ai: null, system: "s", messages: [] }), { ok: false, why: "off" });
+});
+
+test("workspace tools: invoices only to an address the person typed, facts and workflows saved with their own client, the agent switch", async () => {
+  const { runServerTool } = await import("./server-tools.js");
+  const inserted = [];
+  const supabase = { from: (table) => ({ insert: async (row) => { inserted.push({ table, row }); return { error: null }; } }) };
+  const who = { user: { id: "u1", email: "me@example.com" }, supabase };
+  const invoice = { client_name: "Ana", client_email: "ana@example.com", amount: "1,200", currency: "usd", due_on: "2026-12-01", from_name: "Sam" };
+  assert.match((await runServerTool({ name: "add_invoice", args: invoice, typed: "chase Ana" }, who, {})).error, /typed/);
+  assert.match((await runServerTool({ name: "add_invoice", args: invoice, typed: "her address is ana@example.com" }, who, {})).text, /Get Paid/);
+  assert.equal(inserted.at(-1).table, "invoices");
+  assert.equal(inserted.at(-1).row.currency, "USD");
+  assert.match((await runServerTool({ name: "remember", args: { name: "Rate", fact: "80 an hour" } }, who, {})).text, /Remembered/);
+  assert.deepEqual(inserted.at(-1), { table: "workflow_memories", row: { scope: "general", key: "Rate", value: "80 an hour" } });
+  const made = await runServerTool({ name: "create_workflow", args: { sentence: "Every Friday sum up my week" } }, who, { makeWorkflow: async () => ({ id: "7", name: "Week", steps: 3, ai: true }) });
+  assert.match(made.text, /\/app\/builder\?draft=7/);
+  const looked = await runServerTool({ name: "proactive_agent", args: { what: "look_now" } }, who, { agent: async () => ({ ok: true, notes: [{ title: "Invoice late", why: "Ana", ask: "Remind Ana" }] }) });
+  assert.match(looked.text, /Invoice late/);
+  const scan = await runServerTool({ name: "scan_apps", args: {} }, who, { scanApps: async () => [{ name: "Calendar", text: "9:00 Call" }], connectedApps: async () => ({ connected: ["Google Calendar"], more: ["Slack"] }) });
+  assert.match(scan.text, /Connected: Google Calendar[\s\S]*== Calendar ==/);
 });

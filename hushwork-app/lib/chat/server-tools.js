@@ -14,6 +14,8 @@ import { looksSensitive } from "../ai/plan.js";
 import { checkSteps } from "../validate.js";
 import { practiceRun } from "../run-engine.js";
 import { callTool, readRun } from "../plugin/tools.js";
+import { checkMemory } from "../ai/memory.js";
+import { checkInvoice } from "../get-paid.js";
 import { ACTION_IDS, CHAT_LIMITS, READABLE_APPS } from "./brain.js";
 import { findSkill } from "./skills.js";
 
@@ -119,6 +121,42 @@ async function doInApp(args, who, typed) {
   return { approve: { runId, step: 2, title: known?.name ?? "Create a Linear task", willDo } };
 }
 
+// ---- making things in the workspace. Each one only runs after the person's yes on a card (lib/actions/chat.js refuses it otherwise), uses the
+// person's own database client (so the database rules keep them to their own rows), and says where to find what it made.
+async function createWorkflow({ sentence }, who, deps) {
+  const said = cut(sentence, 2000).trim();
+  if (said.length < 8) return { error: "Say in one sentence what the workflow should do." };
+  const made = await deps.makeWorkflow({ sentence: said, who });
+  if (made.error) return { error: made.error };
+  return { text: `Saved the workflow "${made.name}" with ${made.steps} steps${made.ai ? "" : " (a simple keyword plan, because the AI planner was busy)"}. The person can open it at /app/builder?draft=${made.id}, check the steps and press Run.` };
+}
+
+async function remember({ name, fact }, who) {
+  const checked = checkMemory({ scope: "general", key: name, value: fact });
+  if (checked.error) return { error: checked.error };
+  const { error } = await who.supabase.from("workflow_memories").insert(checked.value);
+  if (error) return { error: error.code === "23505" ? "There is already a fact with that name. Use another name." : error.code === "42P01" || error.code === "PGRST205" ? "Memory is not set up on this server yet (supabase/memory.sql)." : error.code === "42501" ? "Memory is full (50 facts). The person can delete some in Settings > Memory." : "Could not save it. Try again." };
+  return { text: `Remembered "${checked.value.key}". It is in Settings > Memory, and every AI step can use it from now on.` };
+}
+
+async function addInvoice(args, who, typed) {
+  const checked = checkInvoice({ ...args, amount: String(args.amount ?? ""), currency: String(args.currency ?? "").toUpperCase() });
+  if (checked.error) return { error: `${checked.error} (${checked.field})` };
+  if (!typed.toLowerCase().includes(checked.value.client_email.toLowerCase())) return { error: "Hushwork only uses an email address the person typed in this chat. Ask them to type the client's address." }; // PROJECT.md rule 15
+  const { error } = await who.supabase.from("invoices").insert(checked.value);
+  if (error) return { error: error.code === "42P01" || error.code === "PGRST205" ? "Get Paid is not set up on this server yet (supabase/invoices.sql)." : "Could not add the invoice. Try again." };
+  return { text: `Added invoice ${checked.value.number || ""} for ${checked.value.client_name} to Get Paid (/app/get-paid). Reminders wait there for the person's Approve.`.replace("  ", " ") };
+}
+
+async function proactiveAgent({ what }, who, deps, tzOffset) {
+  if (!["look_now", "turn_on", "turn_off"].includes(what)) return { error: "Use look_now, turn_on or turn_off." };
+  const done = await deps.agent(what, who, tzOffset);
+  if (done.error) return { error: done.error };
+  if (what === "turn_off") return { text: "The proactive agent is off." };
+  const notes = (done.notes ?? []).map((note) => `- ${note.title}: ${note.why} (could ask: ${note.ask})`).join("\n");
+  return { text: `${what === "turn_on" ? "The proactive agent is on: it looks at 9:00, 13:00 and 17:00. " : ""}${notes ? `What it noticed:\n${notes}` : "It found nothing that needs the person right now."}` };
+}
+
 // One tool the AI asked for. `typed` = everything the person wrote in this chat. Returns { text } for the AI, { error } in plain words, or something for the
 // person: { ask } (yes or no first) or { approve } (a card with the exact words). `deps` (lib/actions/chat.js) holds what needs the server, so tests can pretend.
 export async function runServerTool({ name, args, typed = "", approved = false, tzOffset = 0 }, who, deps) {
@@ -130,6 +168,15 @@ export async function runServerTool({ name, args, typed = "", approved = false, 
     case "read_app": return readApp(args, who, deps);
     case "read_web": return readWeb(args, typed, approved);
     case "do_in_app": return doInApp(args, who, typed);
+    case "scan_apps": {
+      const [parts, apps] = await Promise.all([deps.scanApps(who), deps.connectedApps(who)]);
+      const head = `Connected: ${apps.connected.join(", ") || "nothing yet"}. Could be connected on /app/connections: ${apps.more.slice(0, 25).join(", ")}.`;
+      return { text: cut(`${head}\n\n${parts.length ? parts.map((part) => `== ${part.name} ==\n${part.text}`).join("\n\n") : "No app returned anything to look at."}`, CHAT_LIMITS.toolChars) };
+    }
+    case "create_workflow": return createWorkflow(args, who, deps);
+    case "remember": return remember(args, who);
+    case "add_invoice": return addInvoice(args, who, typed);
+    case "proactive_agent": return proactiveAgent(args, who, deps, tzOffset);
     case "create_agent": {
       const made = await callTool("create_agent", { sentence: args.sentence, tz_offset_minutes: tzOffset }, who, deps);
       return made.error ? { error: made.error } : { text: JSON.stringify(made) };

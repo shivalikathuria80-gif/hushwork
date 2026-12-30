@@ -2,6 +2,25 @@
 
 The chat is the home page of Hushwork. You describe a job, and it does all the steps: it plans, reads your files and apps, does the work, checks it and hands you the result.
 
+## Two modes
+
+The switch at the top of the chat has two modes.
+
+- **Chat**: you lead. Give it a job and it does it.
+- **Proactive agent**: it goes first. Press **Brief me now** and it looks across all your connected apps at once, tells you what needs you (most urgent first), and prepares the replies, tasks and workflows. Each answer ends with up to 3 next moves as buttons. Your always-on agent's latest notes are shown here too, and the chat knows them.
+
+Hushwork remembers the mode you used last in this browser. A link to `/app?mode=agent` opens the proactive agent.
+
+## Making things in Hushwork
+
+The chat can make things in your Hushwork account, each after you say yes on a card:
+
+- **A workflow** from one sentence. Open it in the Builder, check the steps and press Run.
+- **An agent** that repeats a job on a schedule.
+- **A fact to remember** (Settings > Memory), which every AI step can use.
+- **An invoice in Get Paid**, which then reminds the client. It only uses a client email address you typed in the chat.
+- **Your proactive agent**: switch it on or off, or ask it to look now.
+
 ## What you can ask
 
 Whole jobs, not only questions. For example:

@@ -36,7 +36,7 @@ export default function PrivacyPage() {
 
       <h2 className={h2}>The chat and your folder</h2>
       <ul className={ul}>
-        <li>What you write in the chat, and the text of the files, web pages and connected apps it reads to do your job, is sent through our server to Groq, the AI company described under AI plans. We do not save it on our server. Do not open files in the chat that you may not share with an AI service.</li>
+        <li>What you write in the chat, and the text of the files, web pages and connected apps it reads to do your job, is sent through our server to Groq, the AI company described under AI plans. In the Proactive agent mode, and whenever the chat looks across your apps, it reads your connected apps the same way the always-on agent does (calendar events, inbox senders and subjects, tasks and the other apps you connected) and sends what it read to Groq in the same way. We do not save it on our server. A workflow, fact, invoice or agent the chat makes after you say yes is saved in your account like one you made on its own page. Do not open files in the chat that you may not share with an AI service.</li>
         <li>Your folder stays on your computer. Only the text the job needs is read from it, never the whole folder at once, and hidden files and key files are not read. Nothing in it is changed until you allow it.</li>
         <li>Your chats, attached files and made files are kept in your own browser. Delete a chat from the Chats list, or clear the site data of your browser, and they are gone.</li>
         <li>When you approve something in an app, such as an email, its text is saved with your runs like any other step.</li>

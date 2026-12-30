@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call } from "../dev/bits";
 import { chatDecide, chatStep, chatTool } from "@/lib/actions/chat";
-import { CHAT_LIMITS, findTool, unfinished, unproven } from "@/lib/chat/brain";
+import { CHAT_LIMITS, cardFor, findTool, needsYes, unfinished, unproven } from "@/lib/chat/brain";
 import { makeFolder, openScratch } from "@/lib/chat/folder";
 import { ATTACHED, runPageTool } from "@/lib/chat/page-tools";
 import { openStore } from "@/lib/chat/store";
@@ -12,7 +12,8 @@ import { openStore } from "@/lib/chat/store";
 // until it answers without asking for a tool. Everything that changes the person's folder or sends something stops at a card and waits for them.
 const STEPS_MAX = 24; // then it pauses and offers Continue, so a confused AI cannot use up the whole day's allowance
 const WAITS_MAX = 8;
-const fresh = () => ({ id: crypto.randomUUID(), title: "", at: 0, messages: [], plan: [], folder: null, skill: "" });
+// mode: "standard" (you lead) or "proactive" (the always-on agent leads: it looks across the apps first and offers next moves).
+const fresh = (mode = "standard") => ({ id: crypto.randomUUID(), title: "", at: 0, messages: [], plan: [], folder: null, skill: "", mode });
 // What a tool call would put in front of other people, and what the numbers in it are checked against.
 const wordsOf = ({ name, args }) => (name === "write_file" ? args.content : name === "edit_file" ? args.replace : name === "do_in_app" ? `${args.title ?? ""}\n${args.details ?? ""}` : "");
 const evidence = (messages) => messages.filter((one) => one.role !== "assistant").map((one) => one.content);
@@ -43,6 +44,7 @@ export function useChat(userId) {
 
   const open = useCallback(async (next) => {
     now.current.stop?.abort(); now.current.answer?.(false);
+    try { localStorage.setItem("hushwork-chat-mode", next.mode === "proactive" ? "proactive" : "standard"); } catch { /* private window */ }
     now.current.chat = next; now.current.folder = null; now.current.scratch = null; now.current.allowAll = false;
     setChat(next); setFolder(null); setLocked(null); setProblem(null); setStatus(null); setCard(null);
     if (!next.folder) return;
@@ -53,7 +55,10 @@ export function useChat(userId) {
 
   useEffect(() => {
     let gone = false;
-    queueMicrotask(() => { if (!gone) open(fresh()); });
+    // The mode last used in this browser, or the one a link asks for (/app?mode=agent).
+    const asked = new URL(window.location.href).searchParams.get("mode");
+    let last = null; try { last = localStorage.getItem("hushwork-chat-mode"); } catch { /* private window */ }
+    queueMicrotask(() => { if (!gone) open(fresh(asked === "agent" ? "proactive" : asked === "chat" ? "standard" : last === "proactive" ? "proactive" : "standard")); });
     store.list().then((list) => { if (!gone) setChats(list); }).catch(() => {});
     // The Windows app hands over a folder that was dropped on it or opened with it (desktop/Hushwork.cs).
     const bridge = window.chrome?.webview;
@@ -90,8 +95,9 @@ export function useChat(userId) {
       return runPageTool(name, args, { folder: now.current.folder, scratch: now.current.scratch, plan: (plan) => show({ plan }) }, askAbout, signal);
     }
     const input = { name, args, messages, tzOffset: -new Date().getTimezoneOffset() };
-    if (tool.ask && !(await ask({ kind: "ask", title: "Save this as an agent that runs by itself?", body: String(args.sentence ?? "") }))) return { text: "The person said no.", refused: true };
-    let result = await call(() => chatTool({ ...input, approved: tool.ask === true }));
+    const yesFirst = needsYes(tool, args);
+    if (yesFirst && !(await ask({ kind: "ask", ...cardFor(tool, args) }))) return { text: "The person said no.", refused: true };
+    let result = await call(() => chatTool({ ...input, approved: yesFirst }));
     if (result?.ask) {
       if (!(await ask({ kind: "ask", ...result.ask }))) return { text: "The person said no.", refused: true };
       result = await call(() => chatTool({ ...input, approved: true }));
@@ -122,7 +128,7 @@ export function useChat(userId) {
       const at = now.current.folder;
       const top = at ? await at.list("").catch(() => []) : [];
       const answer = await call(async () => chatStep({
-        missing, messages: messages.map(({ role, content, tool_calls, tool_call_id }) => ({ role, content, tool_calls, tool_call_id })), plan, skill,
+        mode: now.current.chat.mode === "proactive" ? "proactive" : "standard", missing, messages: messages.map(({ role, content, tool_calls, tool_call_id }) => ({ role, content, tool_calls, tool_call_id })), plan, skill,
         now: `${new Date().toLocaleString("en-GB", { dateStyle: "full", timeStyle: "short" })}, ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
         folder: at ? { name: at.name, files: top.map((row) => row.split("  ")[0]) } : null, ownSkills: at ? await at.playbooks() : [],
       }));
@@ -197,7 +203,7 @@ export function useChat(userId) {
     more: () => { if (!now.current.stop) work(); },
     decide: (answer) => now.current.answer?.(answer),
     setSkill: (skill) => show({ skill }),
-    newChat: () => open({ ...fresh(), folder: now.current.folder ? now.current.chat.folder : null }),
+    newChat: (mode = now.current.chat?.mode) => open({ ...fresh(mode), folder: now.current.folder ? now.current.chat.folder : null }),
     openChat: (one) => open(one),
     async removeChat(id) { await store.remove(id).catch(() => {}); setChats(await store.list().catch(() => [])); if (now.current.chat.id === id) open(fresh()); },
   };

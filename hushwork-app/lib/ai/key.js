@@ -11,3 +11,15 @@ export function getGroqKey() {
   const value = (process.env.GROQ_API_KEY ?? "").trim();
   return value || null;
 }
+
+// Which AI company answers the Hushwork chat, and its key: { provider, key, models } or null when AI is off. Groq unless AI_PROVIDER=openrouter and an
+// OpenRouter key is set (then the switch is two settings on Vercel, no code). AI_MODELS (optional, comma list, best first) replaces the model list.
+// The same rules as above: read here only, never logged, never sent to the page. lib/ai/llm.js does the asking.
+export function getChatAi() {
+  const wanted = (process.env.AI_PROVIDER ?? "").trim().toLowerCase();
+  const models = (process.env.AI_MODELS ?? "").split(",").map((one) => one.trim()).filter(Boolean).slice(0, 5);
+  const openrouter = (process.env.OPENROUTER_API_KEY ?? "").trim();
+  if (wanted === "openrouter" && openrouter) return { provider: "openrouter", key: openrouter, models };
+  const groq = getGroqKey();
+  return groq ? { provider: "groq", key: groq, models: wanted === "groq" ? models : [] } : null;
+}

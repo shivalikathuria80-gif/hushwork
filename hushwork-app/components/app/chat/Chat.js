@@ -6,13 +6,14 @@ import { Btn } from "../../ui";
 import { Icon } from "../../icons";
 import { FillContext } from "../Workspace";
 import { CATEGORIES, SKILLS, findSkill } from "@/lib/chat/skills";
-import { CHAT_LIMITS } from "@/lib/chat/brain";
+import { CHAT_LIMITS, nextMoves } from "@/lib/chat/brain";
 import Markdown from "./Markdown";
 import Approval from "./Approval";
 import { useChat } from "./useChat";
 
-// The Hushwork chat (/app). useChat.js does the work; this file only shows it. `children` is the always-on agent's card (what it noticed), shown while
-// the chat is still empty: its "Do this" puts the request in the box below.
+// The Hushwork chat (/app). useChat.js does the work; this file only shows it. Two modes: Chat (the person leads) and Proactive agent (the always-on
+// agent leads: it looks across the apps, says what needs them and prepares the work). `children` is the agent's card (what it noticed at its last look),
+// shown in an empty proactive chat: its "Do this" puts the request in the box below. `aiName` = which AI company reads the chat, for the line under the box.
 const IDEAS = ["bank-reconcile", "contract-review", "tidy-folder", "presentation"];
 const base = (path) => String(path ?? "").split("/").at(-1);
 const many = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -34,6 +35,11 @@ function describe({ name, args = {} }) {
     case "read_web": return ["Search", `Read ${URL.canParse(args.url) ? new URL(args.url).host : "a web page"}`];
     case "do_in_app": return ["Send", String(args.title ?? "Prepared a step in an app").slice(0, 80)];
     case "create_agent": return ["Bot", "Made an agent"];
+    case "scan_apps": return ["Radar", "Looked across your connected apps"];
+    case "create_workflow": return ["Workflow", "Saved a workflow"];
+    case "remember": return ["Brain", `Remembered: ${String(args.name ?? "a fact").slice(0, 60)}`];
+    case "add_invoice": return ["Receipt", `Added an invoice for ${String(args.client_name ?? "a client").slice(0, 50)} to Get Paid`];
+    case "proactive_agent": return ["Bot", args.what === "turn_on" ? "Switched the proactive agent on" : args.what === "turn_off" ? "Switched the proactive agent off" : "Asked the proactive agent to look now"];
     default: return ["Workflow", "Looked at your agents and runs"];
   }
 }
@@ -166,7 +172,10 @@ function SkillPicker({ dialog, chosen, onPick }) {
 
 const small = "inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm text-mute transition-colors duration-120 hover:bg-raised hover:text-ink disabled:opacity-50 md:min-h-9";
 
-export default function Chat({ userId, children }) {
+const BRIEF = "Brief me: look across my apps and tell me what needs me today, most urgent first. Then offer to handle it.";
+const MODES = [["standard", "MessageSquare", "Chat"], ["proactive", "Radar", "Proactive agent"]];
+
+export default function Chat({ userId, aiName = "", children }) {
   const work = useChat(userId);
   const { chat, chats, folder, locked, status, problem, card, busy } = work;
   const [text, setText] = useState("");
@@ -176,6 +185,11 @@ export default function Chat({ userId, children }) {
   const messages = chat?.messages ?? [];
   const turns = toTurns(messages);
   const skill = findSkill(chat?.skill);
+  const proactive = chat?.mode === "proactive";
+  // The suggested next moves of the newest answer, as buttons (the AI writes them as NEXT: lines, see lib/chat/brain.js).
+  const lastText = messages.findLast((one) => one.role === "assistant" && one.content && !one.tool_calls)?.content ?? "";
+  const moves = !busy && !card && messages.at(-1)?.role === "assistant" ? nextMoves(lastText).next : [];
+  const switchMode = (mode) => { if (busy || mode === (chat?.mode ?? "standard")) return; work.newChat(mode); requestAnimationFrame(() => box.current?.focus()); };
 
   const fill = (words) => { setText(String(words ?? "").slice(0, CHAT_LIMITS.messageMax)); requestAnimationFrame(() => box.current?.focus()); };
   useEffect(() => { // /app?ask=... fills the box; it is never sent by itself, because anybody can write a link
@@ -213,7 +227,7 @@ export default function Chat({ userId, children }) {
           if (directory) { if (!busy) work.dropFolder(directory); } else attach(dropped);
         }}
       >
-        <div className="flex items-center justify-between gap-2 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 py-3">
           <details ref={history} className="relative min-w-0" onKeyDown={(event) => { if (event.key === "Escape") history.current.open = false; }}>
             <summary className={`${small} max-w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden`}><Icon name="History" size={16} /><span className="truncate">{chat?.title || "Chats"}</span><Icon name="ChevronDown" size={14} /></summary>
             <ul className="absolute left-0 top-full z-20 mt-1 max-h-80 w-[min(22rem,calc(100vw-2.5rem))] overflow-y-auto rounded-2xl border border-line bg-surface p-2 shadow-lg">
@@ -226,21 +240,41 @@ export default function Chat({ userId, children }) {
               ))}
             </ul>
           </details>
+          <div role="group" aria-label="Chat mode" className="flex items-center gap-1 rounded-2xl border border-line bg-surface p-1">
+            {MODES.map(([mode, icon, name]) => {
+              const on = (chat?.mode ?? "standard") === mode;
+              return <button key={mode} type="button" aria-pressed={on} disabled={busy} onClick={() => switchMode(mode)} className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm transition-colors duration-120 disabled:opacity-50 md:min-h-9 ${on ? "bg-accent-subtle font-medium text-accent-text" : "text-mute hover:bg-raised hover:text-ink"}`}><Icon name={icon} size={16} fallback="Bot" />{name}</button>;
+            })}
+          </div>
           {messages.length > 0 && <button type="button" onClick={() => { work.newChat(); box.current?.focus(); }} className={small}><Icon name="Plus" size={16} />New chat</button>}
         </div>
 
         <div className="flex-1 pb-6">
-          {messages.length === 0 ? (
+          {messages.length === 0 && proactive ? (
+            <div className="pt-[5vh]">
+              <h1 tabIndex={-1} className="text-center text-[length:clamp(1.75rem,2.6vw,2.25rem)] font-bold leading-[1.15] tracking-[-0.01em]">Your proactive agent</h1>
+              <p className="mx-auto mt-3 max-w-[54ch] text-center text-[15px] text-mute">It goes first. It looks across your connected apps, tells you what needs you, and prepares the replies, tasks and workflows. You approve anything that sends or creates.</p>
+              <div className="mt-6 flex flex-wrap justify-center gap-2">
+                <Btn icon="Radar" disabled={busy || !chat} onClick={() => work.send(BRIEF)}>Brief me now</Btn>
+                <Btn variant="secondary" icon="Workflow" disabled={busy || !chat} onClick={() => fill("Look at my apps and find work I repeat every week. Suggest agents or workflows for it, and save the ones I pick.")}>Find work to automate</Btn>
+              </div>
+              <div className="mt-8">{children}</div>
+              <p className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-mute">
+                <Link href="/app/connections" className="font-medium text-accent-text hover:underline">Connect more apps</Link>
+                <Link href="/app/workflows" className="font-medium text-accent-text hover:underline">Your saved workflows</Link>
+              </p>
+            </div>
+          ) : messages.length === 0 ? (
             <div className="pt-[6vh]">
               <h1 tabIndex={-1} className="text-center text-[length:clamp(1.75rem,2.6vw,2.25rem)] font-bold leading-[1.15] tracking-[-0.01em]">What are we getting done?</h1>
-              <p className="mx-auto mt-3 max-w-[52ch] text-center text-[15px] text-mute">Give Hushwork a whole job. It plans, reads your files and apps, does the work and checks it. It asks before it changes or sends anything.</p>
+              <p className="mx-auto mt-3 max-w-[52ch] text-center text-[15px] text-mute">Give Hushwork a whole job. It plans, reads your files and apps, does the work and checks it. It can save workflows, agents, invoices and notes for you. It asks before it changes or sends anything.</p>
               <ul className="mt-8 grid gap-3 sm:grid-cols-2">
                 {IDEAS.map(findSkill).filter(Boolean).map((one) => (
                   <li key={one.id}><button type="button" onClick={() => fill(one.ask)} className="flex h-full w-full items-start gap-3 rounded-2xl border border-line bg-surface p-4 text-left shadow-sm transition-colors hover:border-line-strong"><Icon name={CATEGORIES[one.cat][1]} size={18} fallback="Workflow" className="mt-0.5 shrink-0 text-accent-text" /><span className="text-sm">{one.ask}</span></button></li>
                 ))}
               </ul>
-              <div className="mt-8">{children}</div>
-              <p className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-mute">
+              <p className="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-mute">
+                <button type="button" onClick={() => switchMode("proactive")} className="font-medium text-accent-text hover:underline">Let the proactive agent look first</button>
                 <Link href="/app/workflows" className="font-medium text-accent-text hover:underline">Your saved workflows</Link>
                 {windows && <a href="/download/Hushwork.exe" download className="font-medium text-accent-text hover:underline">Get the Windows app</a>}
               </p>
@@ -252,7 +286,7 @@ export default function Chat({ userId, children }) {
                 {turns.map((turn, t) => (
                   <li key={t} className="space-y-4">
                     <p className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-raised px-4 py-2.5 text-[15px]"><span className="sr-only">You: </span>{turn.said}</p>
-                    {turn.parts.map((part, p) => (part.steps ? <Steps key={p} steps={part.steps} live={busy && t === turns.length - 1 && p === turn.parts.length - 1} /> : <Markdown key={p} text={part.text} />))}
+                    {turn.parts.map((part, p) => (part.steps ? <Steps key={p} steps={part.steps} live={busy && t === turns.length - 1 && p === turn.parts.length - 1} /> : <Markdown key={p} text={nextMoves(part.text).text} />))}
                     {turn.files.length > 0 && !(busy && t === turns.length - 1) && <ul className="grid gap-2">{turn.files.map((file) => <FileCard key={file} path={file} getFile={work.getFile} onProblem={work.setProblem} />)}</ul>}
                   </li>
                 ))}
@@ -260,6 +294,11 @@ export default function Chat({ userId, children }) {
             </>
           )}
           <div className="mt-5 space-y-4">
+            {moves.length > 0 && (
+              <ul aria-label="Next moves" className="flex flex-wrap gap-2">
+                {moves.map((move) => <li key={move}><button type="button" onClick={() => work.send(move)} className="inline-flex min-h-11 items-center gap-2 rounded-2xl border border-line bg-surface px-3.5 py-2 text-left text-sm shadow-sm transition-colors hover:border-accent md:min-h-9"><Icon name="ArrowRight" size={14} className="shrink-0 text-accent-text" />{move}</button></li>)}
+              </ul>
+            )}
             {card && <Approval key={JSON.stringify(card).length + messages.length} card={card} onAnswer={work.decide} />}
             {status && !card && <Working status={status} />}
             {problem && (
@@ -284,7 +323,7 @@ export default function Chat({ userId, children }) {
             )}
             <label htmlFor="chat-box" className="sr-only">Message Hushwork</label>
             <textarea
-              id="chat-box" ref={box} value={text} rows={1} maxLength={CHAT_LIMITS.messageMax} placeholder={folder ? `Ask for anything in ${folder.name}` : "Describe the job"}
+              id="chat-box" ref={box} value={text} rows={1} maxLength={CHAT_LIMITS.messageMax} placeholder={folder ? `Ask for anything in ${folder.name}` : proactive ? "Ask your agent, or press Brief me now" : "Describe the job"}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) submit(event); }}
               onPaste={(event) => { if (event.clipboardData.files.length) { event.preventDefault(); attach([...event.clipboardData.files]); } }}
@@ -301,7 +340,7 @@ export default function Chat({ userId, children }) {
                 : <button type="submit" disabled={!chat || (!text.trim() && !files.length)} aria-label="Send" title="Send" className="grid h-11 w-11 place-items-center rounded-full bg-accent text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-40 md:h-10 md:w-10"><Icon name="Send" size={18} /></button>}
             </div>
           </form>
-          <p className="text-center text-xs text-mute">Hushwork can be wrong. Check what matters. The text of files it reads goes to Groq, the AI service.</p>
+          <p className="text-center text-xs text-mute">Hushwork can be wrong. Check what matters. The text of files and apps it reads goes to {aiName || "the AI service"}.</p>
         </div>
         <SkillPicker dialog={skills} chosen={chat?.skill} onPick={(one) => { work.setSkill(one.id); skills.current?.close(); if (!text.trim()) fill(one.ask); }} />
       </main>

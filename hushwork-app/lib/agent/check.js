@@ -21,7 +21,7 @@ const NO_TABLE = new Set(["42P01", "PGRST205"]);
 const AGENT_APPS = ["stripeinvoices", "github", "todoist", "hubspot", "jira", "googletasks", "trello", "sentry"];
 
 // What the person's apps show right now: [{ name, text }]. A failing app is left out; it never stops the look.
-async function gatherData(supabase, userId) {
+export async function gatherData(supabase, userId) {
   const parts = [];
   const google = await googleAuthorization(supabase, userId).catch(() => null);
   if (google) {
