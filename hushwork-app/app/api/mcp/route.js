@@ -3,7 +3,7 @@ import { findTokenOwner, looksLikeToken } from "@/lib/plugin/tokens";
 import { findGrantOwner, looksLikeAccessToken, resourceMetadataUrl, siteOrigin } from "@/lib/plugin/oauth";
 import { handleBody } from "@/lib/plugin/mcp";
 import { makeLimiter } from "@/lib/ai/limits";
-import { getGroqKey } from "@/lib/ai/key";
+import { getAiKey } from "@/lib/ai/key";
 import { AI_LIMITS } from "@/lib/ai/plan";
 import { loadMemory } from "@/lib/ai/memory";
 import { takeDbSlot } from "@/lib/db-limits";
@@ -82,7 +82,7 @@ export async function POST(request) {
   const who = { user: { id: owner.userId, email: await accountEmail(supabase, owner.userId) }, supabase };
   const deps = {
     createAgent: async ({ prompt, tzOffset }) => createAgent({
-      prompt, user: who.user, supabase, groqKey: getGroqKey(), memory: await loadMemory(supabase, owner.userId),
+      prompt, user: who.user, supabase, groqKey: getAiKey(), memory: await loadMemory(supabase, owner.userId),
       dbTake: () => takeDbSlot(supabase, "ai_plan", AI_LIMITS.perUserMinute, AI_LIMITS.perUserDay), tzOffset,
     }),
     startRun: startPracticeRun,

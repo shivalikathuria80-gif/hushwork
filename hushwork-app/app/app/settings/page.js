@@ -88,7 +88,7 @@ export default function SettingsPage() {
       <section aria-labelledby="memory-heading" className="mt-8">
         <h2 id="memory-heading" className="text-xl font-semibold leading-[1.35] tracking-tight">Memory</h2>
         <div className="mt-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-          <p className="mb-3 text-sm text-mute">Short facts the AI may use as background when it plans or answers (your timezone, who gets the reports). They are only facts: the AI is told to ignore any instructions written in them. Do not save passwords, keys or card numbers. Saved facts are sent to Groq with your AI requests.</p>
+          <p className="mb-3 text-sm text-mute">Short facts the AI may use as background when it plans or answers (your timezone, who gets the reports). They are only facts: the AI is told to ignore any instructions written in them. Do not save passwords, keys or card numbers. Saved facts are sent to the AI service (see the privacy page) with your AI requests.</p>
           <Suspense fallback={<span aria-hidden="true" className="block h-12 w-full rounded-md bg-raised" />}>
             <Memory />
           </Suspense>
@@ -153,9 +153,9 @@ async function AccountEmail() {
 
 // Only a yes/no and the daily limit are used here (lib/ai-status.js). The key itself is never shown or passed on.
 async function AiStatus() {
-  const { enabled, limit } = await aiStatus();
+  const { enabled, limit, name } = await aiStatus();
   return enabled ? (
-    <p className="text-[15px]"><strong className="font-medium">AI planning is on.</strong> When you preview a plan with &ldquo;Write with AI&rdquo; switched on, your task text is sent to Groq to write the plan. You get up to {limit} AI plans a day. Switch it off in the workspace box at any time.</p>
+    <p className="text-[15px]"><strong className="font-medium">AI planning is on.</strong> When you preview a plan with &ldquo;Write with AI&rdquo; switched on, your task text is sent to {name} to write the plan. You get up to {limit} AI plans a day. Switch it off in the workspace box at any time.</p>
   ) : (
     <p className="text-[15px]"><strong className="font-medium">AI planning is off.</strong> Plans are matched on keywords in this browser, and your text is not sent to an AI service.</p>
   );

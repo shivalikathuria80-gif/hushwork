@@ -23,3 +23,10 @@ export function getChatAi() {
   const groq = getGroqKey();
   return groq ? { provider: "groq", key: groq, models: wanted === "groq" ? models : [] } : null;
 }
+
+// The key for every other AI job (plans, Hushwork AI in the Builder, Ask the AI steps, summaries, the developer panel, the agent's
+// look): the same switch as the chat, so AI_PROVIDER=openrouter moves them all. Returns { provider, key, models } or null when AI
+// is off. lib/ai/target.js turns it into the right address, headers and model for each job.
+export function getAiKey() {
+  return getChatAi();
+}

@@ -78,9 +78,9 @@ test("previewPlan: 'use server' comes first and it asks who is calling before an
   const start = action.indexOf("export async function previewPlan");
   assert.ok(start > 0, "previewPlan exists");
   const body = action.slice(start);
-  const order = ["checkPrompt(", "getGroqKey("].map((call) => body.indexOf(call));
+  const order = ["checkPrompt(", "getAiKey("].map((call) => body.indexOf(call));
   assert.ok(order.every((index) => index > 0) && body.includes("makePreview("), "all four calls are inside previewPlan");
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "requireUser, then checkPrompt, then getGroqKey (which is read as makePreview's argument)");
+  assert.deepEqual(order, [...order].sort((a, b) => a - b), "requireUser, then checkPrompt, then getAiKey (which is read as makePreview's argument)");
   assert.ok(!/export (?:const|let|var|default)\s/.test(action), "a 'use server' file may export only async functions");
 });
 
@@ -219,7 +219,7 @@ test("Google: exactly two permissions are asked for (calendar read and sheets, n
 test("approveAiStep: who is calling, then the saved step, then the secret check, then the AI; and the AI loop offers only tools with no input", () => {
   const action = files.find((file) => file.name === "lib/run-core.js").text;
   const body = action.slice(action.indexOf("export async function approveAiStep"));
-  const order = ["getGroqKey(", "loadPracticeStep(", "looksSensitive(", "runAgent("].map((call) => body.indexOf(call));
+  const order = ["getAiKey(", "loadPracticeStep(", "looksSensitive(", "runAgent("].map((call) => body.indexOf(call));
   assert.ok(order.every((index) => index > 0));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.ok(!/runAgent\(\s*\{[^}]*input/.test(body), "the task always comes from the saved step");
@@ -343,7 +343,7 @@ test("every lookup result is the AI's summary followed by the app's own list; th
   const action = files.find((file) => file.name === "lib/run-core.js").text;
   const helper = action.slice(action.indexOf("async function withSummary"), action.indexOf("// One line per event") > 0 ? action.indexOf("// The \"Approve and ask Linear\"") : undefined);
   assert.ok(helper.includes("return plain") && helper.includes("exactly as it answered"), "the list is always part of the result");
-  assert.ok(helper.indexOf("getGroqKey()") < helper.indexOf("summarizeData("), "the key is checked first");
+  assert.ok(helper.indexOf("getAiKey()") < helper.indexOf("summarizeData("), "the key is checked first");
   assert.ok(helper.indexOf("aiLimits().minute.left") < helper.indexOf("summarizeData("), "the person's AI limit is checked before anything is sent");
   for (const fn of ["approveLinearLookup", "approveCalendarLookup", "approveGmailLookup", "approveDriveLookup", "approveAppLookup"]) {
     const body = action.slice(action.indexOf(`export async function ${fn}`));

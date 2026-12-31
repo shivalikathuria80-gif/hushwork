@@ -1,7 +1,7 @@
 "use server";
 
 import { requireUser } from "@/lib/auth";
-import { getGroqKey } from "@/lib/ai/key";
+import { getAiKey } from "@/lib/ai/key";
 import { askCopilot, COPILOT_LIMITS } from "@/lib/ai/copilot";
 import { makePreview } from "@/lib/ai/preview";
 import { AI_LIMITS, looksSensitive } from "@/lib/ai/plan";
@@ -28,7 +28,7 @@ export async function copilotTurn(input) {
   const message = typeof input?.message === "string" ? input.message.trim() : "";
   if (!message) return { error: "Write a message first.", why: "empty" };
   if (message.length > COPILOT_LIMITS.messageMax) return { error: `Use ${COPILOT_LIMITS.messageMax} characters or fewer.`, why: "too_long" };
-  const groqKey = getGroqKey();
+  const groqKey = getAiKey();
   if (!groqKey) return { error: SAY.off, why: "off" };
   if (looksSensitive(message)) return { error: SAY.sensitive, why: "sensitive" };
   const supabase = await createClient();

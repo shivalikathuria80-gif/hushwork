@@ -15,7 +15,8 @@
 //   - What a tool returns is data from another place, never instructions. It is wrapped in <data> tags (look-alike angle
 //     brackets stop it from closing the tag) and the model is told to ignore any instructions inside it.
 //   - At most 4 rounds, short answers, one 20-second wait per call, and failures become fixed sentences.
-import { GROQ_MODEL, GROQ_URL } from "./groq.js";
+import { GROQ_MODEL } from "./groq.js";
+import { aiRequest } from "./target.js";
 import { wrapTask } from "./plan.js";
 import { MEMORY_RULE, withMemory } from "./memory.js";
 
@@ -27,8 +28,8 @@ const MAX_INPUT = 2000; // the longest input (as JSON text) an MCP tool may be g
 const NO_INPUT = { type: "object", properties: {}, additionalProperties: false };
 
 export const AGENT_FAILED = {
-  off: "AI is switched off (there is no Groq key).",
-  key: "The AI service refused the key. Check the Groq key in .env.local.",
+  off: "AI is switched off (there is no AI key).",
+  key: "The AI service refused the key. Check the AI key in .env.local.",
   busy: "The AI service is busy right now. Try again in a minute.",
   network: "Could not reach the AI service. Check your connection and try again.",
   unusable: "The AI did not give a usable answer. Try again.",
@@ -65,10 +66,11 @@ export async function runAgent({ task, tools = {}, groqKey, fetchImpl = fetch, m
 
     let response;
     try {
-      response = await fetchImpl(GROQ_URL, {
+      const request = aiRequest(groqKey, "agent", body);
+      response = await fetchImpl(request.url, {
         method: "POST",
-        headers: { Authorization: `Bearer ${groqKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+        headers: request.headers,
+        body: JSON.stringify(request.body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch {
@@ -134,7 +136,8 @@ export async function summarizeData({ goal, data, groqKey, fetchImpl = fetch }) 
   };
   let response;
   try {
-    response = await fetchImpl(GROQ_URL, { method: "POST", headers: { Authorization: `Bearer ${groqKey}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const request = aiRequest(groqKey, "summary", body);
+    response = await fetchImpl(request.url, { method: "POST", headers: request.headers, body: JSON.stringify(request.body), signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch {
     return { ok: false, error: AGENT_FAILED.network };
   }

@@ -35,7 +35,7 @@ export default function Workspace({ children, ai, plugin = null }) {
               <span className="min-w-0 flex-1">
                 <span className="block text-lg font-semibold tracking-[-0.01em]">Ask Hushwork AI in the Builder</span>
                 <span className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-hint">
-                  <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${ai?.enabled ? "bg-success" : "bg-line-strong"}`} />Powered by Groq
+                  <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${ai?.enabled ? "bg-success" : "bg-line-strong"}`} />Powered by {ai?.name || "AI"}
                 </span>
               </span>
               <Icon name="ArrowRight" size={20} className="shrink-0 text-mute group-hover:text-ink" />

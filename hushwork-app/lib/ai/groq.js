@@ -8,6 +8,7 @@
 // because it can quote what the model wrote.
 import { PLAN_SCHEMA, PLAN_SCHEMA_PLAIN, SYSTEM_PROMPT, SYSTEM_PROMPT_PLAIN, finishSteps, wrapTask } from "./plan.js";
 import { MEMORY_RULE, withMemory } from "./memory.js";
+import { aiRequest } from "./target.js";
 
 // The model's name. To use a different model, change this one line (the bigger `openai/gpt-oss-120b` is the next step up).
 // Groq retires models now and then; if the terminal prints `ai-plan failed why=model_missing`, this is the line to update.
@@ -81,10 +82,11 @@ async function attempt(text, { groqKey, fetchImpl, now = Date.now, memory = "" }
 
   let response;
   try {
-    response = await (fetchImpl ?? globalThis.fetch)(GROQ_URL, {
+    const request = aiRequest(groqKey, "plan", body); // Groq, or OpenRouter when the owner switched (lib/ai/target.js)
+    response = await (fetchImpl ?? globalThis.fetch)(request.url, {
       method: "POST",
-      headers: { Authorization: `Bearer ${groqKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      headers: request.headers,
+      body: JSON.stringify(request.body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (problem) {

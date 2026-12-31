@@ -58,7 +58,7 @@ export default function Copilot({ initialAsk = "", ai, rowsCount, currentRows, b
     setThinking(true);
     pulse("think");
 
-    // AI on: Hushwork AI (Groq) answers, and builds or changes the workflow when that is what was asked.
+    // AI on: Hushwork AI (Groq or OpenRouter) answers, and builds or changes the workflow when that is what was asked.
     // AI off, offline or failing: the quick keyword plan, made right here in the browser, with a sentence saying why.
     let reply = null;
     let plan = null;
@@ -108,7 +108,7 @@ export default function Copilot({ initialAsk = "", ai, rowsCount, currentRows, b
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 text-[17px] font-semibold tracking-[-0.01em]"><Icon name="Sparkles" size={18} weight="fill" className="text-accent-text" />Hushwork AI</h2>
           <p className="mt-0.5 flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.12em] text-hint">
-            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${ai?.enabled ? "hw-pulse-dot bg-success" : "bg-line-strong"}`} />Powered by Groq{ai?.enabled ? "" : " · off"}
+            <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${ai?.enabled ? "hw-pulse-dot bg-success" : "bg-line-strong"}`} />Powered by {ai?.name || "AI"}{ai?.enabled ? "" : " · off"}
           </p>
           <p className="mt-2 text-sm text-mute">Ask a question, or say what to build or change.</p>
         </div>
@@ -180,8 +180,8 @@ export default function Copilot({ initialAsk = "", ai, rowsCount, currentRows, b
                 className="w-full resize-none bg-transparent text-[15px] placeholder:text-hint focus:outline-none"
               />
               <div className="mt-2 flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1 text-xs font-medium" title={ai?.enabled ? "Answers come from Groq" : "AI is off: a quick plan is made in your browser"}>
-                  <Icon name="Sparkles" size={13} className="text-accent-text" />{ai?.enabled ? "Groq" : "Quick plan"}
+                <span className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-raised px-2 py-1 text-xs font-medium" title={ai?.enabled ? `Answers come from ${ai?.name || "the AI"}` : "AI is off: a quick plan is made in your browser"}>
+                  <Icon name="Sparkles" size={13} className="text-accent-text" />{ai?.enabled ? ai?.name || "AI" : "Quick plan"}
                 </span>
                 <span className="flex-1" />
                 <button type="submit" aria-label="Send" disabled={!text.trim() || thinking || busy} className="grid h-9 w-9 place-items-center rounded-full bg-accent text-on-accent transition-[transform,opacity] hover:bg-accent-hover active:scale-95 disabled:opacity-40">

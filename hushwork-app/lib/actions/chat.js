@@ -2,7 +2,7 @@
 
 import { requireUser } from "@/lib/auth";
 import { revalidatePath } from "next/cache";
-import { getChatAi, getGroqKey } from "@/lib/ai/key";
+import { getChatAi, getAiKey } from "@/lib/ai/key";
 import { makePreview } from "@/lib/ai/preview";
 import { keywordPlan } from "@/lib/ai/keyword-plan";
 import { cleanDraft } from "@/lib/validate";
@@ -71,7 +71,7 @@ export async function chatStep(input) {
 // A workflow draft from one sentence: the AI planner when it has room, else the keyword plan. Saved like the Builder's Save.
 async function makeWorkflow({ sentence, who }) {
   const { user, supabase } = who;
-  const preview = await makePreview({ prompt: sentence, userId: user.id, groqKey: getGroqKey(), memory: await loadMemory(supabase, user.id), dbTake: () => takeDbSlot(supabase, "ai_plan", AI_LIMITS.perUserMinute, AI_LIMITS.perUserDay) });
+  const preview = await makePreview({ prompt: sentence, userId: user.id, groqKey: getAiKey(), memory: await loadMemory(supabase, user.id), dbTake: () => takeDbSlot(supabase, "ai_plan", AI_LIMITS.perUserMinute, AI_LIMITS.perUserDay) });
   const ai = preview.source === "ai";
   const draft = cleanDraft({ prompt: sentence, plan: ai ? preview.steps : keywordPlan(sentence) });
   if (draft.error) return { error: draft.error };
@@ -97,7 +97,7 @@ async function connectedApps({ user, supabase }) {
 const asDeps = () => ({
   scanApps: ({ user, supabase }) => gatherData(supabase, user.id), connectedApps, makeWorkflow,
   startRun: startPracticeRun, approveStep, rejectStep, googleAuthorization, linearAuthorization, composioKey: getComposioKey(),
-  createAgent: async (request) => createAgent({ ...request, groqKey: getGroqKey(), memory: await loadMemory(request.supabase, request.user.id), dbTake: () => takeDbSlot(request.supabase, "ai_plan", AI_LIMITS.perUserMinute, AI_LIMITS.perUserDay) }),
+  createAgent: async (request) => createAgent({ ...request, groqKey: getAiKey(), memory: await loadMemory(request.supabase, request.user.id), dbTake: () => takeDbSlot(request.supabase, "ai_plan", AI_LIMITS.perUserMinute, AI_LIMITS.perUserDay) }),
 });
 
 // One tool that runs on the server. Returns { text }, { ask }, { approve } or { error }.

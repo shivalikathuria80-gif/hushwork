@@ -1,5 +1,5 @@
 import "server-only";
-import { getGroqKey } from "@/lib/ai/key";
+import { getAiKey } from "@/lib/ai/key";
 import { writeStandup } from "@/lib/ai/dev";
 import { getComposioKey } from "@/lib/connectors/composio-env";
 import { getConnectionsKey } from "@/lib/connectors/oauth-env";
@@ -43,7 +43,7 @@ export async function makeStandup({ supabase, userId, tzOffset = 0, source = "bu
 
   let headline = "";
   let note = "";
-  const groqKey = aiAllowed ? getGroqKey() : null;
+  const groqKey = aiAllowed ? getAiKey() : null;
   if (groqKey) {
     const written = await writeStandup({ facts: standupFacts(facts, now), groqKey });
     console.log(`dev-standup ${written.ok ? "ok" : `failed why=${written.why}`}`);

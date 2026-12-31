@@ -9,7 +9,7 @@ import { checkId, checkSteps } from "@/lib/validate";
 import { practiceRun, readSavedResults, isRequestStep, isLinearLookup, isCalendarLookup, isGmailLookup, isDriveLookup, isLinearCreate, isAppLookup, isActionStep, isSheetsRow, isAiStep, isApprovable, isWriteStep, SETUP_MESSAGE, actionSummary, actionWords, fillCells, incomingOf, linearCreateSummary, sheetsSummary } from "@/lib/run-engine";
 import { fetchPublic, checkRequestUrl } from "@/lib/connectors/http";
 import { openMcp } from "@/lib/connectors/mcp";
-import { getGroqKey } from "@/lib/ai/key";
+import { getAiKey } from "@/lib/ai/key";
 import { runAgent, summarizeData } from "@/lib/ai/agent";
 import { loadMemory } from "@/lib/ai/memory";
 import { looksSensitive } from "@/lib/ai/plan";
@@ -400,7 +400,7 @@ const eventLines = (events) => events.map((event) => `- ${event.start}  ${event.
 // result is then just the app's own list. `goal` says what the person wants to know; `note` is the step's own note (the person's words).
 async function withSummary({ supabase, userId, appName, header, list, goal, note, auto = false }) {
   const plain = `Asked ${appName}. ${header}\n${list}`;
-  const groqKey = getGroqKey();
+  const groqKey = getAiKey();
   const now = Date.now();
   if (!groqKey || limitError(aiLimits(), userId, now, "AI steps", auto)) return plain;
   if (!(await takeDbSlot(supabase, "ai_step", auto ? AUTO_PER_MINUTE : 3, 15)).ok) return plain; // the database count (see supabase/usage.sql) is the one that holds across servers
@@ -439,8 +439,8 @@ export async function approveLinearLookup(input, who, { auto = false } = {}) {
 // model): "My Linear tasks" or "the web address written in the step". lib/ai/agent.js is the loop; it cannot change anything.
 export async function approveAiStep(input, who, { auto = false } = {}) {
   const { user, supabase } = who;
-  const groqKey = getGroqKey();
-  if (!groqKey) return { error: "AI is switched off. Add the Groq key to .env.local first." };
+  const groqKey = getAiKey();
+  if (!groqKey) return { error: "AI is switched off. Add the AI key to .env.local first." };
   if (await isPaused(supabase)) return { error: PAUSED_MESSAGE, paused: true }; // the pause switch: the AI is not asked
   const loaded = await loadPracticeStep(supabase, user, input, isAiStep);
   if (loaded.error) return loaded;

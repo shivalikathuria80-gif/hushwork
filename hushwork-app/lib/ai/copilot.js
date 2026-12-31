@@ -3,7 +3,8 @@
 // canvas should be (re)built: then it writes one request describing the WHOLE workflow as it should be after the change, and the
 // server action hands that request to the normal plan writer (lib/ai/preview.js), with all its checks and limits.
 // No Next.js imports and the key is handed in, so tests can give a pretend fetch. It never runs, sends or saves anything.
-import { GROQ_MODEL, GROQ_URL, coolOffLeft } from "./groq.js";
+import { GROQ_MODEL, coolOffLeft } from "./groq.js";
+import { aiRequest } from "./target.js";
 
 const TIMEOUT_MS = 15000;
 export const COPILOT_LIMITS = { perUserMinute: 6, perUserDay: 80, messageMax: 1000, historyTurns: 6, turnMax: 400 };
@@ -42,17 +43,18 @@ export async function askCopilot({ message, history, lines, groqKey, fetchImpl, 
   if (left > 0) return { ok: false, why: "busy", retryAfter: left };
   let response;
   try {
-    response = await (fetchImpl ?? globalThis.fetch)(GROQ_URL, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${groqKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const request = aiRequest(groqKey, "copilot", {
         model: GROQ_MODEL,
         messages: [{ role: "system", content: COPILOT_PROMPT }, { role: "user", content: copilotInput({ message, history, lines }) }],
         temperature: 0.4,
         max_completion_tokens: 900,
         reasoning_effort: "low",
         response_format: { type: "json_schema", json_schema: { name: "copilot_turn", strict: true, schema: COPILOT_SCHEMA } },
-      }),
+      });
+    response = await (fetchImpl ?? globalThis.fetch)(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body: JSON.stringify(request.body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (problem) {

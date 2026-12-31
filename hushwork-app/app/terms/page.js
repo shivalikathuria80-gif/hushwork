@@ -15,7 +15,7 @@ export default function TermsPage() {
     <main className="mx-auto max-w-2xl px-5 pb-20 pt-12">
       <Link href="/" className="inline-flex min-h-11 items-center gap-2 text-[15px]"><Icon name="ArrowLeft" size={16} />Back to Hushwork</Link>
       <h1 className="mt-6 text-[length:clamp(1.75rem,2.6vw,2.25rem)] font-bold leading-[1.15] tracking-[-0.01em]">Terms</h1>
-      <p className={p}>Last updated 23 October 2026. These are plain-words rules, not legal advice. By creating an account or using Hushwork you agree to them.</p>
+      <p className={p}>Last updated 31 December 2026. These are plain-words rules, not legal advice. By creating an account or using Hushwork you agree to them.</p>
 
       <h2 className={h2}>What Hushwork is</h2>
       <p className={p}>Hushwork is a free, open-source project run by one person. It helps you build workflows and run them on your approval. It may change, break or go away at any time, and it comes with no promise that it will always be available or free.</p>
@@ -29,7 +29,7 @@ export default function TermsPage() {
       </ul>
 
       <h2 className={h2}>Other services</h2>
-      <p className={p}>Hushwork reaches Google, Linear, Slack, GitHub and other apps with the permission you give them. Their own terms apply to what you do in them, and you can take the permission back at any time on their site or with Disconnect on the Connections page. AI writing and summaries are done by Groq. The <Link href="/privacy" className="underline">privacy page</Link> says what is sent.</p>
+      <p className={p}>Hushwork reaches Google, Linear, Slack, GitHub and other apps with the permission you give them. Their own terms apply to what you do in them, and you can take the permission back at any time on their site or with Disconnect on the Connections page. AI writing and summaries go through OpenRouter, which passes them to a company that hosts the AI model. The <Link href="/privacy" className="underline">privacy page</Link> says what is sent.</p>
 
       <h2 className={h2}>Limits and misuse</h2>
       <p className={p}>There are daily limits on AI use and on lookups and actions, to keep the service usable for everyone. We may stop or remove an account that goes around the limits, attacks the service, or is used to harm other people. You can delete your own account at any time in Settings.</p>

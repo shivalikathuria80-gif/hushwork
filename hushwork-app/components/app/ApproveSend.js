@@ -19,7 +19,7 @@ const COPY = {
   },
   ai: {
     action: approveAiStep,
-    intro: "This step asks the AI. If you approve, your request (and anything the AI reads) goes to Groq, the company that runs the AI, and Hushwork saves its answer. The AI can only read. It cannot change anything.",
+    intro: "This step asks the AI. If you approve, your request (and anything the AI reads) goes to the AI service that runs the model (see the privacy page), and Hushwork saves its answer. The AI can only read. It cannot change anything.",
     button: "Approve and ask the AI",
     icon: "Sparkles",
   },
@@ -107,7 +107,7 @@ export default function ApproveSend({ runId, index, message, kind = "request", c
       {connected ? (
         <Btn className="mt-3" icon={copy.icon} loading={pending} onClick={send}>{unknown ? "It was not done, try again" : copy.button}</Btn>
       ) : (
-        <p className="mt-3 text-sm text-mute">{kind === "ai" ? "AI is switched off (no Groq key), so nothing can be asked." : <>{kind === "calendar" || kind === "sheets" ? "Google" : "Linear"} is not connected yet, so nothing can be asked. <Link href="/app/connections">See how to connect it</Link>.</>}</p>
+        <p className="mt-3 text-sm text-mute">{kind === "ai" ? "AI is switched off (no AI key), so nothing can be asked." : <>{kind === "calendar" || kind === "sheets" ? "Google" : "Linear"} is not connected yet, so nothing can be asked. <Link href="/app/connections">See how to connect it</Link>.</>}</p>
       )}
       {error && <p role="alert" className="mt-2 flex items-start gap-2 text-sm"><Icon name="CircleAlert" className="mt-0.5 shrink-0 text-error" />{error}</p>}
     </div>

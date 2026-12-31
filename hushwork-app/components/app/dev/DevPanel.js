@@ -28,13 +28,13 @@ const TABS = [
 ];
 const RISK = { low: "bg-success", medium: "bg-warning", high: "bg-error" };
 
-function StatusStrip({ github, aiOn, repos, week, keys }) {
+function StatusStrip({ github, aiOn, aiName, repos, week, keys }) {
   const ghTone = github === "connected" ? "good" : github === "missing" ? "warn" : "bad";
   const ghText = { connected: "Connected via Composio", missing: "Not connected", off: "Composio is off on this server", unknown: "Could not check" }[github];
   const cells = [
     { label: "GitHub", value: ghText, tone: ghTone, href: github === "connected" ? null : "/app/connections" },
     { label: "Repositories", value: `${repos.length} watched`, tone: repos.length ? "good" : "mute" },
-    { label: "AI drafts", value: aiOn ? "On · Groq" : "Off", tone: aiOn ? "good" : "bad" },
+    { label: "AI drafts", value: aiOn ? `On · ${aiName || "AI"}` : "Off", tone: aiOn ? "good" : "bad" },
     { label: "Posted · 7 days", value: String(week), tone: week ? "accent" : "mute" },
     { label: "Service keys", value: `${keys.filter((key) => key.last4).length} of ${keys.length}`, tone: keys.some((key) => key.last4) ? "good" : "mute" },
   ];
@@ -658,7 +658,7 @@ function SetupNote({ inline = false }) {
   return inline ? body : <Panel className="p-5">{body}</Panel>;
 }
 
-export default function DevPanel({ setup, github, aiOn, endpoint, repos, keys, log, tokens, week = 0, standup, alerts }) {
+export default function DevPanel({ setup, github, aiOn, aiName, endpoint, repos, keys, log, tokens, week = 0, standup, alerts }) {
   const [tab, setTabState] = useState("overview");
   const [repo, setRepo] = useState(repos[0]?.repo ?? "");
   useEffect(() => {
@@ -673,7 +673,7 @@ export default function DevPanel({ setup, github, aiOn, endpoint, repos, keys, l
   };
   return (
     <div>
-      <StatusStrip github={github} aiOn={aiOn} repos={repos} week={week} keys={keys} />
+      <StatusStrip github={github} aiOn={aiOn} aiName={aiName} repos={repos} week={week} keys={keys} />
       <Tabs tab={tab} setTab={setTab} counts={{ overview: log.length || 0, pulls: repos.length || 0 }} />
       <div role="tabpanel" id={`dev-${tab}`} aria-labelledby={`dev-tab-${tab}`} className="mt-5">
         {tab === "overview" && <Overview log={log} setTab={setTab} github={github} repos={repos} setup={setup} standupOn={Boolean(standup?.settings?.enabled)} sentryOn={keys.some((key) => key.id === "sentry" && key.last4)} vercelOn={keys.some((key) => key.id === "vercel" && key.last4)} alertsOn={Boolean(alerts?.settings?.enabled)} />}

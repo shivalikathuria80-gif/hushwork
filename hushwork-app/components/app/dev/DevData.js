@@ -69,6 +69,7 @@ export default async function DevData() {
       setup={setup}
       github={github}
       aiOn={ai.enabled}
+      aiName={ai.name}
       endpoint={PLUGIN_ADDRESS}
       repos={(repos.data ?? []).map((row) => ({ id: String(row.id), repo: text(row.repo) }))}
       keys={SERVICES.map((service) => {

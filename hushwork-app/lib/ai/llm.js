@@ -5,8 +5,9 @@
 // To switch: set AI_PROVIDER=openrouter and OPENROUTER_API_KEY on Vercel (AI_MODELS=a,b,c picks the models, best first). Nothing else changes.
 // No Next.js and no secrets in this file: the key arrives in `ai`, so tests can pretend.
 import { GROQ_URL } from "./groq.js";
+import { OPENROUTER_URL, OPENROUTER_HEADERS } from "./target.js";
 
-export const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+export { OPENROUTER_URL };
 
 // Each company: its address, its name for the person, and its models in order of quality. When one model is used up the next one is tried, because each
 // has its own allowance on the free plans. `extra` is what that company wants for "think only a little".
@@ -20,7 +21,7 @@ export const AI_COMPANIES = {
     ],
   },
   openrouter: {
-    name: "OpenRouter", url: OPENROUTER_URL, headers: { "HTTP-Referer": "https://hushwork.in", "X-Title": "Hushwork" },
+    name: "OpenRouter", url: OPENROUTER_URL, headers: OPENROUTER_HEADERS,
     models: [
       { id: "openai/gpt-oss-120b", extra: { reasoning: { effort: "low" } } },
       { id: "qwen/qwen3-235b-a22b-2507", extra: {} },
@@ -54,7 +55,9 @@ export async function askModel({ ai, system, messages, tools = [], known = () =>
       response = await (fetchImpl ?? globalThis.fetch)(where.url, {
         method: "POST",
         headers: { Authorization: `Bearer ${ai.key}`, "Content-Type": "application/json", ...(where.headers ?? {}) },
-        body: JSON.stringify({ model: model.id, ...model.extra, messages: [{ role: "system", content: system }, ...messages], ...(tools.length ? { tools, tool_choice: "auto" } : {}), temperature: 0.3, max_completion_tokens: answerTokens }),
+        body: JSON.stringify({ model: model.id, ...model.extra, messages: [{ role: "system", content: system }, ...messages], ...(tools.length ? { tools, tool_choice: "auto" } : {}), temperature: 0.3,
+          // OpenRouter's names: max_tokens; only hosts that keep nothing and train on nothing, and that really run tools when there are tools.
+          ...(ai.provider === "openrouter" ? { max_tokens: answerTokens, provider: { data_collection: "deny", ...(tools.length ? { require_parameters: true } : {}) } } : { max_completion_tokens: answerTokens }) }),
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (problem) {

@@ -2,7 +2,8 @@
 // 3 short notes: what needs them today, why, and a request they could hand to Hushwork. It only READS. It never sends, creates or changes anything:
 // "Do this" puts the note's request into the workspace box, where the person gets a plan and approves every writing step as usual.
 // This file is plain code (no Next.js, no database), so the tests, the clock and the buttons share it. lib/agent/check.js does the looking.
-import { GROQ_MODEL, GROQ_URL } from "../ai/groq.js";
+import { GROQ_MODEL } from "../ai/groq.js";
+import { aiRequest } from "../ai/target.js";
 import { looksSensitive } from "../ai/plan.js";
 import { MEMORY_RULE } from "../ai/memory.js";
 import { tidyText } from "../validate.js";
@@ -85,7 +86,7 @@ export function dataBlock(parts, shown, nowText) {
 
 // One AI call. Returns { ok: true, notes } or { ok: false, error } (a plain sentence for the person).
 export async function thinkAgent({ parts, shown = [], nowText, groqKey, memory = "", fetchImpl = fetch }) {
-  if (!groqKey) return { ok: false, error: "AI is switched off (there is no Groq key)." };
+  if (!groqKey) return { ok: false, error: "AI is switched off (there is no AI key)." };
   const body = {
     model: GROQ_MODEL, temperature: 0.3, max_completion_tokens: 1200, reasoning_effort: "low",
     messages: [
@@ -96,11 +97,12 @@ export async function thinkAgent({ parts, shown = [], nowText, groqKey, memory =
   };
   let response;
   try {
-    response = await fetchImpl(GROQ_URL, { method: "POST", headers: { Authorization: `Bearer ${groqKey}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(25_000) });
+    const request = aiRequest(groqKey, "look", body);
+    response = await fetchImpl(request.url, { method: "POST", headers: request.headers, body: JSON.stringify(request.body), signal: AbortSignal.timeout(25_000) });
   } catch {
     return { ok: false, error: "Could not reach the AI service. Try again in a minute." };
   }
-  if (response.status === 401 || response.status === 403) return { ok: false, error: "The AI service refused the key. Check the Groq key." };
+  if (response.status === 401 || response.status === 403) return { ok: false, error: "The AI service refused the key. Check the AI key." };
   if (!response.ok) return { ok: false, error: "The AI service is busy right now. Try again in a minute." };
   try {
     const content = (await response.json())?.choices?.[0]?.message?.content;

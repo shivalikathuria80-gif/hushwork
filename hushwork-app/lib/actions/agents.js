@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/auth";
 import { checkId, checkPrompt } from "@/lib/validate";
-import { getGroqKey } from "@/lib/ai/key";
+import { getAiKey } from "@/lib/ai/key";
 import { AI_LIMITS } from "@/lib/ai/plan";
 import { takeDbSlot } from "@/lib/db-limits";
 import { loadMemory } from "@/lib/ai/memory";
@@ -24,7 +24,7 @@ export async function createAgent(input) {
   if (prompt.error) return { error: prompt.error };
   const supabase = await createClient();
   const result = await makeAgent({
-    prompt: prompt.value, user, supabase, groqKey: getGroqKey(), memory: await loadMemory(supabase, user.id),
+    prompt: prompt.value, user, supabase, groqKey: getAiKey(), memory: await loadMemory(supabase, user.id),
     dbTake: () => takeDbSlot(supabase, "ai_plan", AI_LIMITS.perUserMinute, AI_LIMITS.perUserDay),
     tzOffset: Number(input?.tzOffset),
   });

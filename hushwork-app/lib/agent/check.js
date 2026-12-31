@@ -1,5 +1,5 @@
 import "server-only";
-import { getGroqKey } from "@/lib/ai/key";
+import { getAiKey } from "@/lib/ai/key";
 import { loadMemory } from "@/lib/ai/memory";
 import { takeDbSlot } from "@/lib/db-limits";
 import { PAUSED_MESSAGE, isPaused } from "@/lib/app-controls";
@@ -55,8 +55,8 @@ const save = (supabase, userId, values) => supabase.from("agent_state").update({
 
 export async function checkAgent({ supabase, userId, tzOffset = 0, now = Date.now() }) {
   if (await isPaused(supabase)) return { ok: false, error: PAUSED_MESSAGE };
-  const groqKey = getGroqKey();
-  if (!groqKey) return { ok: false, error: "AI is switched off (there is no Groq key), so the agent cannot look." };
+  const groqKey = getAiKey();
+  if (!groqKey) return { ok: false, error: "AI is switched off (there is no AI key), so the agent cannot look." };
   const { data, error } = await supabase.from("agent_state").select("notes").eq("user_id", userId).limit(1);
   if (error) return { ok: false, error: NO_TABLE.has(error.code) ? AGENT_SETUP : "Could not read the agent. Try again." };
   if (!data?.[0]) return { ok: false, error: "Turn the agent on first." };

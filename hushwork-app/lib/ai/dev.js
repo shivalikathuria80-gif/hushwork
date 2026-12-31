@@ -1,7 +1,8 @@
 // The developer panel's AI (/app/dev): a pull request summary with draft review notes, and release notes from merged pull requests. Powered by Groq,
 // through the same address, model and cool-off as the plan writer (groq.js). No Next.js imports and the key is handed in, so tests can give a pretend
 // fetch. It never posts anything: the person reads, edits and presses Post.
-import { GROQ_MODEL, GROQ_URL, coolOffLeft } from "./groq.js";
+import { GROQ_MODEL, coolOffLeft } from "./groq.js";
+import { aiRequest } from "./target.js";
 
 const TIMEOUT_MS = 20000;
 export const DEV_AI_LIMITS = { perUserMinute: 6, perUserDay: 60 };
@@ -48,17 +49,18 @@ async function ask({ groqKey, system, user, schema, name, maxTokens, fetchImpl, 
   if (left > 0) return { ok: false, why: "busy", retryAfter: left };
   let response;
   try {
-    response = await (fetchImpl ?? globalThis.fetch)(GROQ_URL, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${groqKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
+    const request = aiRequest(groqKey, "dev", {
         model: GROQ_MODEL,
         messages: [{ role: "system", content: system }, { role: "user", content: user }],
         temperature: 0.3,
         max_completion_tokens: maxTokens,
         reasoning_effort: "low",
         response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
-      }),
+      });
+    response = await (fetchImpl ?? globalThis.fetch)(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body: JSON.stringify(request.body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (problem) {

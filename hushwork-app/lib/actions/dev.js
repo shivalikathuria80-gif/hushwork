@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { checkId } from "@/lib/validate";
 import { createClient } from "@/lib/supabase/server";
-import { getGroqKey } from "@/lib/ai/key";
+import { getAiKey } from "@/lib/ai/key";
 import { getComposioKey } from "@/lib/connectors/composio-env";
 import { getConnectionsKey } from "@/lib/connectors/oauth-env";
 import { parseKey } from "@/lib/connections/crypto";
@@ -108,7 +108,7 @@ export async function draftPullNotes(input) {
   const supabase = await createClient();
   const found = await watched(supabase, user.id, input?.repo);
   if (found.error) return { error: found.error };
-  const groqKey = getGroqKey();
+  const groqKey = getAiKey();
   if (!groqKey) return { error: SAY.off };
   const run = github(user.id);
   if (!run) return { error: NO_COMPOSIO };
@@ -162,7 +162,7 @@ export async function draftRelease(input) {
   const supabase = await createClient();
   const found = await watched(supabase, user.id, input?.repo);
   if (found.error) return { error: found.error };
-  const groqKey = getGroqKey();
+  const groqKey = getAiKey();
   if (!groqKey) return { error: SAY.off };
   const run = github(user.id);
   if (!run) return { error: NO_COMPOSIO };
@@ -328,7 +328,7 @@ export async function explainDevError(input) {
   const supabase = await createClient();
   const found = await sentryKey(supabase, user.id);
   if (found.error) return { error: found.error };
-  const groqKey = getGroqKey();
+  const groqKey = getAiKey();
   if (!groqKey) return { error: SAY.off };
   const loaded = await loadSentryIssue({ key: found.key, org: input?.org, id: typeof input?.id === "string" ? input.id : "" });
   if (!loaded.ok) return { error: loaded.error };
@@ -419,7 +419,7 @@ export async function explainDeployFailure(input) {
   const supabase = await createClient();
   const found = await serviceKey(supabase, user.id, "vercel", NO_VERCEL);
   if (found.error) return { error: found.error };
-  const groqKey = getGroqKey();
+  const groqKey = getAiKey();
   if (!groqKey) return { error: SAY.off };
   const teamId = idText(input?.teamId);
   const log = await loadBuildLog({ key: found.key, deploymentId: idText(input?.deploymentId), teamId });
@@ -459,7 +459,7 @@ export async function deployChangelog(input) {
   const supabase = await createClient();
   const found = await serviceKey(supabase, user.id, "vercel", NO_VERCEL);
   if (found.error) return { error: found.error };
-  const groqKey = getGroqKey();
+  const groqKey = getAiKey();
   if (!groqKey) return { error: SAY.off };
   const loaded = await loadVercelProject({ key: found.key, projectId: idText(input?.projectId), teamId: idText(input?.teamId) });
   if (!loaded.ok) return { error: loaded.error };
