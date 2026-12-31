@@ -1,0 +1,592 @@
+// Hushwork Pilot, the Windows side. The page (hushwork.in/pilot, components/pilot/Pilot.js) decides each step with the AI; this file only does
+// what one step says: take a picture of the screen, glide the mouse and click, type, press keys, scroll, or point at something to teach.
+//
+// What keeps it safe:
+//   - Only the Pilot page of the Hushwork site, shown in Pilot's own bar, can ask for any of this (Ours() below). Nothing runs when the bar is closed.
+//   - Moving the mouse yourself, clicking, or pressing Esc twice stops it at once (low-level hooks that ignore Pilot's own synthetic input).
+//   - Pilot's bar and cursor are left out of the screenshots, so the AI never sees, or clicks, its own controls.
+//   - It cannot start programs, read files or reach anything but the screen, the mouse and the keyboard, and only while a task runs.
+// C# 5, built by build.ps1 together with Hushwork.cs.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+class PilotBar : Form
+{
+    readonly WebView2 view = new WebView2();
+    readonly Uri page;
+    readonly PilotCursor cursor = new PilotCursor();
+    readonly JavaScriptSerializer json = new JavaScriptSerializer();
+    readonly float scale;
+    bool started, hiddenFromShots;
+    IntPtr target = IntPtr.Zero; // the window Pilot works in: the one in front before the bar opened, then the one it last clicked
+    static readonly Color Ink = Color.FromArgb(28, 25, 38);
+
+    public PilotBar(Uri page)
+    {
+        this.page = page;
+        json.MaxJsonLength = 16 * 1024 * 1024;
+        using (Graphics g = CreateGraphics()) scale = g.DpiX / 96f;
+        Text = "Hushwork Pilot";
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        TopMost = true;
+        StartPosition = FormStartPosition.Manual;
+        BackColor = Ink;
+        Rectangle screen = Screen.PrimaryScreen.WorkingArea;
+        int width = Math.Min(Px(660), screen.Width - Px(24));
+        Bounds = new Rectangle(screen.Left + (screen.Width - width) / 2, screen.Top + Px(14), width, Px(60));
+        view.Dock = DockStyle.Fill;
+        view.DefaultBackgroundColor = Ink;
+        Controls.Add(view);
+        Watch.Stopped += delegate(string why) { if (!IsDisposed) BeginInvoke((Action)delegate { cursor.Clear(); Tell("stop", why); }); };
+        FormClosed += delegate { Watch.On = false; Watch.Remove(); cursor.Close(); };
+    }
+
+    int Px(float points) { return (int)Math.Round(points * scale); }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        hiddenFromShots = Native.SetWindowDisplayAffinity(Handle, Native.WDA_EXCLUDEFROMCAPTURE);
+        int round = 2; // Windows 11: rounded corners (ignored on Windows 10)
+        Native.DwmSetWindowAttribute(Handle, 33, ref round, 4);
+    }
+
+    public void Toggle()
+    {
+        if (Visible && Native.GetForegroundWindow() == Handle) { Hide(); Watch.On = false; cursor.Clear(); Tell("stop", "hidden"); return; }
+        IntPtr front = Native.GetForegroundWindow();
+        if (front != IntPtr.Zero && front != Handle && !Ours(front)) target = front;
+        Show();
+        Activate();
+        if (!started) { started = true; Start(); } else Tell("focus", null);
+    }
+
+    static bool Ours(IntPtr window)
+    {
+        uint process;
+        Native.GetWindowThreadProcessId(window, out process);
+        return process == (uint)Process.GetCurrentProcess().Id;
+    }
+
+    async void Start()
+    {
+        await view.EnsureCoreWebView2Async(Program.Web);
+        CoreWebView2 web = view.CoreWebView2;
+        web.Settings.AreDevToolsEnabled = page.Host == "localhost";
+        web.Settings.IsStatusBarEnabled = false;
+        web.Settings.IsPasswordAutosaveEnabled = false;
+        web.Settings.IsGeneralAutofillEnabled = false;
+        web.Settings.AreDefaultContextMenusEnabled = page.Host == "localhost";
+        web.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs go)
+        {
+            if (!IsPilotPage(go.Uri)) { go.Cancel = true; Open(go.Uri); }
+        };
+        web.NewWindowRequested += delegate(object sender, CoreWebView2NewWindowRequestedEventArgs open) { open.Handled = true; Open(open.Uri); };
+        web.PermissionRequested += delegate(object sender, CoreWebView2PermissionRequestedEventArgs ask) { ask.State = CoreWebView2PermissionState.Deny; };
+        web.WebMessageReceived += delegate(object sender, CoreWebView2WebMessageReceivedEventArgs said)
+        {
+            if (!IsPilotPage(said.Source)) return; // only the Pilot page may drive the screen
+            Dictionary<string, object> message;
+            try { message = json.DeserializeObject(said.WebMessageAsJson) as Dictionary<string, object>; } catch (ArgumentException) { return; }
+            if (message != null) Heard(message);
+        };
+        web.Navigate(page.AbsoluteUri);
+    }
+
+    bool IsPilotPage(string address)
+    {
+        Uri uri;
+        return Uri.TryCreate(address, UriKind.Absolute, out uri) && uri.GetLeftPart(UriPartial.Authority) == page.GetLeftPart(UriPartial.Authority) && uri.AbsolutePath == page.AbsolutePath;
+    }
+
+    static void Open(string address)
+    {
+        Uri uri;
+        if (Uri.TryCreate(address, UriKind.Absolute, out uri) && (uri.Scheme == "https" || uri.Scheme == "http")) Process.Start(uri.AbsoluteUri);
+    }
+
+    void Tell(string kind, string why)
+    {
+        if (view.CoreWebView2 == null) return;
+        Dictionary<string, object> said = new Dictionary<string, object>();
+        said["pilot"] = kind;
+        if (why != null) said["why"] = why;
+        view.CoreWebView2.PostWebMessageAsJson(json.Serialize(said));
+    }
+
+    void Reply(object id, string problem, Dictionary<string, object> extra)
+    {
+        if (view.CoreWebView2 == null || IsDisposed) return;
+        Dictionary<string, object> said = extra ?? new Dictionary<string, object>();
+        said["pilot"] = "reply";
+        said["id"] = id;
+        said["ok"] = problem == null;
+        if (problem != null) said["error"] = problem;
+        view.CoreWebView2.PostWebMessageAsJson(json.Serialize(said));
+    }
+
+    async void Heard(Dictionary<string, object> message)
+    {
+        string kind = Str(message, "pilot");
+        object id = message.ContainsKey("id") ? message["id"] : 0;
+        try
+        {
+            switch (kind)
+            {
+                case "hello": Watch.Install(); Reply(id, null, null); break;
+                case "size":
+                    int height = Math.Max(Px(56), Math.Min(Px(620), Px(Number(message, "height"))));
+                    if (Height != height) Height = height;
+                    Reply(id, null, null); break;
+                case "hide": Watch.On = false; cursor.Clear(); Hide(); Reply(id, null, null); break;
+                case "arm": Watch.Arm(); Reply(id, null, null); break;
+                case "disarm": Watch.On = false; Reply(id, null, null); break;
+                case "clear": cursor.Clear(); Reply(id, null, null); break;
+                case "shot": Reply(id, null, await Shot()); break;
+                case "act":
+                    Dictionary<string, object> action = message.ContainsKey("action") ? message["action"] as Dictionary<string, object> : null;
+                    Reply(id, action == null ? "no action" : await Act(action), null); break;
+                default: Reply(id, "unknown request", null); break;
+            }
+        }
+        catch (Exception problem) { Reply(id, problem.Message, null); }
+    }
+
+    static string Str(Dictionary<string, object> from, string key) { return from.ContainsKey(key) && from[key] is string ? (string)from[key] : ""; }
+    static int Number(Dictionary<string, object> from, string key)
+    {
+        if (!from.ContainsKey(key) || from[key] == null) return 0;
+        try { return Convert.ToInt32(from[key]); } catch (FormatException) { return 0; } catch (InvalidCastException) { return 0; } catch (OverflowException) { return 0; }
+    }
+
+    // A picture of the main screen, about 1366 px wide, as a JPEG data address. Pilot's own bar and cursor are not in it.
+    async Task<Dictionary<string, object>> Shot()
+    {
+        Rectangle area = Screen.PrimaryScreen.Bounds;
+        bool hide = !hiddenFromShots && Visible;
+        if (hide) { Opacity = 0; cursor.Visible = false; await Task.Delay(80); }
+        Bitmap full = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb);
+        try
+        {
+            using (Graphics g = Graphics.FromImage(full)) g.CopyFromScreen(area.Location, Point.Empty, area.Size);
+        }
+        finally
+        {
+            if (hide) { Opacity = 1; cursor.Visible = true; }
+        }
+        int width = Math.Min(1366, area.Width);
+        int height = (int)Math.Round(area.Height * (width / (double)area.Width));
+        using (full)
+        using (Bitmap small = new Bitmap(width, height, PixelFormat.Format24bppRgb))
+        using (MemoryStream bytes = new MemoryStream())
+        {
+            using (Graphics g = Graphics.FromImage(small))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(full, 0, 0, width, height);
+            }
+            ImageCodecInfo jpeg = Array.Find(ImageCodecInfo.GetImageEncoders(), delegate(ImageCodecInfo codec) { return codec.FormatID == ImageFormat.Jpeg.Guid; });
+            EncoderParameters quality = new EncoderParameters(1);
+            quality.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 72L);
+            small.Save(bytes, jpeg, quality);
+            Dictionary<string, object> shot = new Dictionary<string, object>();
+            shot["image"] = "data:image/jpeg;base64," + Convert.ToBase64String(bytes.ToArray());
+            shot["width"] = area.Width;
+            shot["height"] = area.Height;
+            return shot;
+        }
+    }
+
+    // Where 0-1000 on the picture is on the screen.
+    static Point Spot(Dictionary<string, object> action)
+    {
+        Rectangle area = Screen.PrimaryScreen.Bounds;
+        int x = Math.Max(0, Math.Min(1000, Number(action, "x")));
+        int y = Math.Max(0, Math.Min(1000, Number(action, "y")));
+        return new Point(area.Left + (int)Math.Round(x * (area.Width - 1) / 1000.0), area.Top + (int)Math.Round(y * (area.Height - 1) / 1000.0));
+    }
+
+    // Does one step. Returns null when it went, or what went wrong.
+    async Task<string> Act(Dictionary<string, object> action)
+    {
+        string kind = Str(action, "action");
+        string say = Str(action, "say");
+        if (kind == "point") { cursor.Mark(Spot(action), say); return null; }
+        if (!Watch.On) return "stopped";
+        switch (kind)
+        {
+            case "click":
+            case "double_click":
+            case "right_click":
+            {
+                Point at = Spot(action);
+                await Glide(at, say);
+                if (!Watch.On) return "stopped";
+                IntPtr under = Native.GetAncestor(Native.WindowFromPoint(new Native.POINT { X = at.X, Y = at.Y }), Native.GA_ROOT);
+                bool overBar = Visible && Bounds.Contains(at);
+                if (overBar) { Native.ShowWindow(Handle, Native.SW_HIDE); await Task.Delay(60); }
+                cursor.Pulse(at);
+                Hands.Click(kind == "right_click", kind == "double_click" ? 2 : 1);
+                if (overBar) { await Task.Delay(120); Native.ShowWindow(Handle, Native.SW_SHOWNOACTIVATE); }
+                if (under != IntPtr.Zero && under != Handle && !Ours(under)) target = under;
+                return null;
+            }
+            case "type":
+            {
+                string words = Str(action, "text");
+                if (words.Length == 0 || words.Length > 2000) return "nothing to type";
+                await FrontTarget();
+                cursor.Say(say);
+                for (int i = 0; i < words.Length; i++)
+                {
+                    if (!Watch.On) return "stopped";
+                    if (words[i] == '\r') continue;
+                    if (words[i] == '\n') Hands.Keys("enter"); else Hands.Char(words[i]);
+                    if (i % 4 == 3) await Task.Delay(12);
+                }
+                if (action.ContainsKey("enter") && action["enter"] is bool && (bool)action["enter"]) { await Task.Delay(60); Hands.Keys("enter"); }
+                return null;
+            }
+            case "key":
+            {
+                string keys = Str(action, "keys");
+                if (keys == "ctrl+alt+delete" || keys == "win+l") return "Pilot does not press that";
+                await FrontTarget();
+                cursor.Say(say);
+                return Hands.Keys(keys) ? null : "unknown key";
+            }
+            case "scroll":
+            {
+                await Glide(Spot(action), say);
+                if (!Watch.On) return "stopped";
+                Hands.Wheel(-Math.Max(-15, Math.Min(15, Number(action, "amount"))) * 120);
+                return null;
+            }
+            default: return "unknown action";
+        }
+    }
+
+    // Typing and keys go to the window Pilot works in, not to its own bar (the person may just have pressed "Allow this step" in it).
+    async Task FrontTarget()
+    {
+        if (Native.GetForegroundWindow() != Handle || target == IntPtr.Zero) return;
+        Native.SetForegroundWindow(target);
+        await Task.Delay(150);
+    }
+
+    // The real mouse slides to the spot (so the person sees where it goes), with Pilot's purple ring and words around it.
+    async Task Glide(Point to, string say)
+    {
+        Point from = Cursor.Position;
+        int steps = Math.Max(8, Math.Min(26, (int)(Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y)) / 40)));
+        for (int i = 1; i <= steps; i++)
+        {
+            if (!Watch.On) return;
+            double t = i / (double)steps;
+            double ease = t < 0.5 ? 4 * t * t * t : 1 - Math.Pow(-2 * t + 2, 3) / 2;
+            Point now = new Point(from.X + (int)Math.Round((to.X - from.X) * ease), from.Y + (int)Math.Round((to.Y - from.Y) * ease));
+            Hands.Move(now);
+            cursor.Follow(now, say);
+            await Task.Delay(14);
+        }
+        await Task.Delay(90);
+    }
+}
+
+// The see-through layer over the screen where Pilot draws its cursor ring, its words and, in Show me mode, the spot to use. Clicks go through it.
+class PilotCursor : Form
+{
+    static readonly Color Key = Color.FromArgb(1, 2, 3);
+    static readonly Color Accent = Color.FromArgb(124, 58, 237);
+    readonly Timer beat = new Timer();
+    Point at;
+    string words = "";
+    bool following, marking;
+    int tick;
+
+    public PilotCursor()
+    {
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        TopMost = true;
+        StartPosition = FormStartPosition.Manual;
+        Bounds = Screen.PrimaryScreen.Bounds;
+        BackColor = Key;
+        TransparencyKey = Key;
+        DoubleBuffered = true;
+        beat.Interval = 40;
+        beat.Tick += delegate { tick++; if (marking || following) Invalidate(); };
+    }
+
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            CreateParams p = base.CreateParams;
+            p.ExStyle |= 0x20 | 0x80 | 0x8 | 0x08000000; // click-through, no taskbar button, on top, never takes the keyboard
+            return p;
+        }
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        Native.SetWindowDisplayAffinity(Handle, Native.WDA_EXCLUDEFROMCAPTURE);
+    }
+
+    void Appear()
+    {
+        if (!Visible) { Bounds = Screen.PrimaryScreen.Bounds; Show(); }
+        beat.Start();
+    }
+
+    Point Local(Point screen) { return new Point(screen.X - Left, screen.Y - Top); }
+
+    public void Follow(Point where, string say) { at = Local(where); words = say ?? ""; following = true; marking = false; Appear(); Invalidate(); }
+    public void Pulse(Point where) { at = Local(where); tick = 0; following = true; Appear(); Invalidate(); }
+    public void Say(string say) { words = say ?? ""; at = Local(Cursor.Position); following = true; Appear(); Invalidate(); }
+    public void Mark(Point where, string say) { at = Local(where); words = say ?? ""; marking = true; following = false; tick = 0; Appear(); Invalidate(); }
+    public void Clear() { following = false; marking = false; words = ""; beat.Stop(); if (Visible) Hide(); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.None; // the see-through colour must stay exact at the edges
+        float s = Dpi() / 96f;
+        if (marking)
+        {
+            int r = (int)((26 + 6 * Math.Sin(tick / 4.0)) * s);
+            using (Pen ring = new Pen(Accent, 4 * s)) g.DrawEllipse(ring, at.X - r, at.Y - r, 2 * r, 2 * r);
+            using (Pen inner = new Pen(Color.White, 2 * s)) g.DrawEllipse(inner, at.X - r + 5 * s, at.Y - r + 5 * s, 2 * r - 10 * s, 2 * r - 10 * s);
+            Label(g, words, at, (int)(40 * s), s);
+        }
+        else if (following)
+        {
+            int r = (int)(18 * s);
+            using (Pen ring = new Pen(Accent, 3 * s)) g.DrawEllipse(ring, at.X - r, at.Y - r, 2 * r, 2 * r);
+            Label(g, words, at, (int)(26 * s), s);
+        }
+    }
+
+    float Dpi() { using (Graphics g = CreateGraphics()) return g.DpiX; }
+
+    void Label(Graphics g, string text, Point near, int gap, float s)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        if (text.Length > 90) text = text.Substring(0, 88) + "…";
+        using (Font font = new Font("Segoe UI", 10.5f, FontStyle.Bold))
+        {
+            SizeF size = g.MeasureString(text, font, (int)(320 * s));
+            int w = (int)size.Width + (int)(20 * s), h = (int)size.Height + (int)(12 * s);
+            int x = near.X + gap, y = near.Y + gap / 2;
+            if (x + w > Width) x = near.X - gap - w;
+            if (y + h > Height) y = near.Y - gap - h;
+            using (SolidBrush fill = new SolidBrush(Accent)) g.FillRectangle(fill, x, y, w, h);
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit; // no soft edges against the see-through colour
+            g.DrawString(text, font, Brushes.White, new RectangleF(x + 10 * s, y + 6 * s, w - 20 * s, h - 12 * s));
+        }
+    }
+}
+
+// Watches for the person taking back control while Pilot works: any real mouse move, click or wheel, or Esc pressed twice.
+static class Watch
+{
+    public static bool On;
+    public static event Action<string> Stopped;
+    static IntPtr mouseHook = IntPtr.Zero, keyHook = IntPtr.Zero;
+    static Native.HookProc mouseProc, keyProc; // kept so the garbage collector does not take them
+    static Point from;
+    static DateTime lastEsc = DateTime.MinValue;
+
+    public static void Install()
+    {
+        if (mouseHook != IntPtr.Zero) return;
+        mouseProc = Mouse;
+        keyProc = Key;
+        IntPtr module = Native.GetModuleHandle(null);
+        mouseHook = Native.SetWindowsHookEx(Native.WH_MOUSE_LL, mouseProc, module, 0);
+        keyHook = Native.SetWindowsHookEx(Native.WH_KEYBOARD_LL, keyProc, module, 0);
+    }
+
+    public static void Remove()
+    {
+        if (mouseHook != IntPtr.Zero) Native.UnhookWindowsHookEx(mouseHook);
+        if (keyHook != IntPtr.Zero) Native.UnhookWindowsHookEx(keyHook);
+        mouseHook = keyHook = IntPtr.Zero;
+    }
+
+    public static void Arm() { Install(); from = Cursor.Position; On = true; }
+
+    static void Stop(string why)
+    {
+        if (!On) return;
+        On = false;
+        Action<string> heard = Stopped;
+        if (heard != null) heard(why);
+    }
+
+    static IntPtr Mouse(int code, IntPtr kind, IntPtr data)
+    {
+        if (code >= 0 && On)
+        {
+            Native.MSLLHOOKSTRUCT m = (Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(data, typeof(Native.MSLLHOOKSTRUCT));
+            bool pilots = (m.flags & 1) != 0; // LLMHF_INJECTED: Pilot's own move or click
+            if (pilots) from = new Point(m.pt.X, m.pt.Y);
+            else if (kind.ToInt32() != Native.WM_MOUSEMOVE || Math.Abs(m.pt.X - from.X) + Math.Abs(m.pt.Y - from.Y) > 14) Stop("mouse");
+        }
+        return Native.CallNextHookEx(IntPtr.Zero, code, kind, data);
+    }
+
+    static IntPtr Key(int code, IntPtr kind, IntPtr data)
+    {
+        if (code >= 0 && On && (kind.ToInt32() == Native.WM_KEYDOWN || kind.ToInt32() == Native.WM_SYSKEYDOWN))
+        {
+            Native.KBDLLHOOKSTRUCT k = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(data, typeof(Native.KBDLLHOOKSTRUCT));
+            if ((k.flags & 0x10) == 0 && k.vkCode == 0x1B) // a real Esc (not injected)
+            {
+                if ((DateTime.UtcNow - lastEsc).TotalMilliseconds < 800) Stop("esc"); else lastEsc = DateTime.UtcNow;
+            }
+        }
+        return Native.CallNextHookEx(IntPtr.Zero, code, kind, data);
+    }
+}
+
+// Pilot's hands: synthetic mouse and keyboard input through SendInput (Windows marks it as injected, which is how Watch tells it apart).
+static class Hands
+{
+    const uint MOVE = 0x1, LEFTDOWN = 0x2, LEFTUP = 0x4, RIGHTDOWN = 0x8, RIGHTUP = 0x10, WHEEL = 0x800, VIRTUALDESK = 0x4000, ABSOLUTE = 0x8000;
+    const uint KEYUP = 0x2, UNICODE = 0x4, EXTENDED = 0x1;
+
+    static void Send(params Native.INPUT[] inputs) { Native.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(Native.INPUT))); }
+
+    static Native.INPUT Mouse(uint flags, int dx, int dy, int data)
+    {
+        Native.INPUT input = new Native.INPUT { type = 0 };
+        input.u.mi = new Native.MOUSEINPUT { dx = dx, dy = dy, mouseData = data, dwFlags = flags };
+        return input;
+    }
+
+    static Native.INPUT Keyboard(ushort vk, ushort scan, uint flags)
+    {
+        Native.INPUT input = new Native.INPUT { type = 1 };
+        input.u.ki = new Native.KEYBDINPUT { wVk = vk, wScan = scan, dwFlags = flags };
+        return input;
+    }
+
+    public static void Move(Point to)
+    {
+        Rectangle desk = SystemInformation.VirtualScreen;
+        int x = (int)Math.Round((to.X - desk.Left) * 65535.0 / Math.Max(1, desk.Width - 1));
+        int y = (int)Math.Round((to.Y - desk.Top) * 65535.0 / Math.Max(1, desk.Height - 1));
+        Send(Mouse(MOVE | ABSOLUTE | VIRTUALDESK, x, y, 0));
+    }
+
+    public static void Click(bool right, int times)
+    {
+        for (int i = 0; i < times; i++)
+        {
+            Send(Mouse(right ? RIGHTDOWN : LEFTDOWN, 0, 0, 0), Mouse(right ? RIGHTUP : LEFTUP, 0, 0, 0));
+            if (i + 1 < times) System.Threading.Thread.Sleep(70);
+        }
+    }
+
+    public static void Wheel(int delta) { Send(Mouse(WHEEL, 0, 0, delta)); }
+
+    public static void Char(char c) { Send(Keyboard(0, c, UNICODE), Keyboard(0, c, UNICODE | KEYUP)); }
+
+    static readonly Dictionary<string, ushort> Names = new Dictionary<string, ushort>
+    {
+        { "ctrl", 0x11 }, { "alt", 0x12 }, { "shift", 0x10 }, { "win", 0x5B }, { "enter", 0x0D }, { "tab", 0x09 }, { "esc", 0x1B },
+        { "backspace", 0x08 }, { "delete", 0x2E }, { "space", 0x20 }, { "up", 0x26 }, { "down", 0x28 }, { "left", 0x25 }, { "right", 0x27 },
+        { "home", 0x24 }, { "end", 0x23 }, { "pageup", 0x21 }, { "pagedown", 0x22 }, { "insert", 0x2D },
+    };
+    static readonly HashSet<ushort> Extended = new HashSet<ushort> { 0x2E, 0x26, 0x28, 0x25, 0x27, 0x24, 0x23, 0x21, 0x22, 0x2D, 0x5B };
+
+    static ushort Vk(string name)
+    {
+        ushort vk;
+        if (Names.TryGetValue(name, out vk)) return vk;
+        if (name.Length >= 2 && name.Length <= 3 && name[0] == 'f')
+        {
+            int n;
+            if (int.TryParse(name.Substring(1), out n) && n >= 1 && n <= 12) return (ushort)(0x6F + n);
+        }
+        if (name.Length == 1)
+        {
+            char c = name[0];
+            if (c >= 'a' && c <= 'z') return (ushort)char.ToUpperInvariant(c);
+            if (c >= '0' && c <= '9') return c;
+            short scan = Native.VkKeyScan(c);
+            if (scan != -1) return (ushort)(scan & 0xFF);
+        }
+        return 0;
+    }
+
+    // "ctrl+shift+t": holds the first keys, presses the last, lets go in reverse. False when a name is unknown (nothing is pressed then).
+    public static bool Keys(string combo)
+    {
+        string[] names = (combo ?? "").ToLowerInvariant().Split('+');
+        List<ushort> keys = new List<ushort>();
+        foreach (string name in names)
+        {
+            ushort vk = Vk(name.Trim());
+            if (vk == 0) return false;
+            keys.Add(vk);
+        }
+        if (keys.Count == 0 || keys.Count > 4) return false;
+        List<Native.INPUT> inputs = new List<Native.INPUT>();
+        foreach (ushort vk in keys) inputs.Add(Keyboard(vk, 0, Extended.Contains(vk) ? EXTENDED : 0));
+        for (int i = keys.Count - 1; i >= 0; i--) inputs.Add(Keyboard(keys[i], 0, KEYUP | (Extended.Contains(keys[i]) ? EXTENDED : 0)));
+        Send(inputs.ToArray());
+        return true;
+    }
+}
+
+static class Native
+{
+    public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
+    public const int WM_HOTKEY = 0x312, WM_MOUSEMOVE = 0x200, WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104, WH_MOUSE_LL = 14, WH_KEYBOARD_LL = 13;
+    public const uint WDA_EXCLUDEFROMCAPTURE = 0x11, GA_ROOT = 2;
+    public const int SW_HIDE = 0, SW_SHOWNOACTIVATE = 4;
+
+    public delegate IntPtr HookProc(int code, IntPtr kind, IntPtr data);
+
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
+    [StructLayout(LayoutKind.Sequential)] public struct MSLLHOOKSTRUCT { public POINT pt; public uint mouseData; public uint flags; public uint time; public IntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)] public struct KBDLLHOOKSTRUCT { public uint vkCode; public uint scanCode; public uint flags; public uint time; public IntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)] public struct MOUSEINPUT { public int dx; public int dy; public int mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Sequential)] public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Explicit)] public struct InputUnion { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+    [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public InputUnion u; }
+
+    [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
+    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr window, int id);
+    [DllImport("user32.dll")] public static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
+    [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT point);
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window, uint flags);
+    [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint count, INPUT[] inputs, int size);
+    [DllImport("user32.dll")] public static extern short VkKeyScan(char c);
+    [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr SetWindowsHookEx(int kind, HookProc proc, IntPtr module, uint thread);
+    [DllImport("user32.dll")] public static extern bool UnhookWindowsHookEx(IntPtr hook);
+    [DllImport("user32.dll")] public static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr kind, IntPtr data);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandle(string name);
+}

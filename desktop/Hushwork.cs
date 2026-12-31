@@ -1,6 +1,9 @@
 // Hushwork for Windows: one small window around https://hushwork.in/app, so the chat can work in a folder like any desktop program. It uses WebView2 (the Edge
 // engine Windows already has), so the file is about 1 MB. It adds three things a browser tab does not have: its own window, folder permission that is not asked
-// again and again, and opening with a folder (drag a folder onto Hushwork.exe). It never runs commands and gives the page nothing else of the computer.
+// again and again, and opening with a folder (drag a folder onto Hushwork.exe). It never runs commands.
+// Ctrl+Alt+Space opens Hushwork Pilot (Pilot.cs): a small bar at the top of the screen that looks at the screen and uses the mouse and keyboard
+// for the person, one step at a time, with its own visible cursor. Only the Pilot page (hushwork.in/pilot) can ask for that, and only while the
+// bar is open; moving the mouse or pressing Esc twice stops it.
 // Built with the C# compiler inside Windows (C# 5, so no newer syntax): see build.ps1.
 using System;
 using System.Collections.Generic;
@@ -20,6 +23,7 @@ using Microsoft.Web.WebView2.WinForms;
 
 static class Program
 {
+    public static CoreWebView2Environment Web; // shared by the main window and Pilot, so both use the same sign-in
     public static readonly string Home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hushwork");
 
     [STAThread]
@@ -89,6 +93,7 @@ class Window : Form
             CoreWebView2Environment.SetLoaderDllFolderPath(Program.Home);
             CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Home, "WebView"));
             await view.EnsureCoreWebView2Async(environment);
+            Program.Web = environment;
         }
         catch (Exception problem)
         {
@@ -126,12 +131,43 @@ class Window : Form
         };
         page.WebMessageReceived += delegate(object sender, CoreWebView2WebMessageReceivedEventArgs said)
         {
+            if (Ours(said.Source) && said.WebMessageAsJson == "\"hushwork:pilot\"") { TogglePilot(); return; }
             if (folder == null || !Ours(said.Source) || said.WebMessageAsJson != "\"hushwork:ready\"") return;
             CoreWebView2FileSystemHandle handle = page.Environment.CreateWebFileSystemDirectoryHandle(folder, CoreWebView2FileSystemHandlePermission.ReadWrite);
             page.PostWebMessageAsJson("{\"hushwork\":\"folder\"}", new List<object> { handle });
             folder = null; // handed over once
         };
         page.Navigate(site.AbsoluteUri);
+    }
+
+    PilotBar pilot;
+    const int PilotHotkey = 7;
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        // Ctrl+Alt+Space, anywhere in Windows. If another program already has it, Pilot still opens from the app's own button.
+        Native.RegisterHotKey(Handle, PilotHotkey, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, (uint)Keys.Space);
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        Native.UnregisterHotKey(Handle, PilotHotkey);
+        if (pilot != null && !pilot.IsDisposed) pilot.Close();
+        base.OnFormClosed(e);
+    }
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == Native.WM_HOTKEY && m.WParam.ToInt32() == PilotHotkey) { TogglePilot(); return; }
+        base.WndProc(ref m);
+    }
+
+    void TogglePilot()
+    {
+        if (Program.Web == null) return; // still starting
+        if (pilot == null || pilot.IsDisposed) pilot = new PilotBar(new Uri(site, "/pilot"));
+        pilot.Toggle();
     }
 
     bool Ours(string address)

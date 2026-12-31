@@ -39,8 +39,8 @@ foreach ($i in $images) { $ico.Write([byte[]]$i.Bytes) }
 $ico.Close()
 
 $options = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', "/win32icon:$work\icon.ico", "/win32manifest:$here\app.manifest", "/out:$out\Hushwork.exe",
-  '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', "/r:$work\Microsoft.Web.WebView2.Core.dll", "/r:$work\Microsoft.Web.WebView2.WinForms.dll")
+  '/r:System.Windows.Forms.dll', '/r:System.Drawing.dll', '/r:System.Web.Extensions.dll', "/r:$work\Microsoft.Web.WebView2.Core.dll", "/r:$work\Microsoft.Web.WebView2.WinForms.dll")
 $options += $parts.Keys | ForEach-Object { "/resource:$work\$_,$_" }
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" $options "$here\Hushwork.cs"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" $options "$here\Hushwork.cs" "$here\Pilot.cs"
 if ($LASTEXITCODE) { throw 'The build failed.' }
 Get-Item "$out\Hushwork.exe" | Select-Object FullName, Length
