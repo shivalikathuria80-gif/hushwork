@@ -1,6 +1,6 @@
 "use client";
 
-import { unstable_rethrow } from "next/navigation";
+import { unstable_isUnrecognizedActionError, unstable_rethrow } from "next/navigation";
 import { Icon } from "../../icons";
 
 // Small pieces the developer panel's tabs share (DevPanel.js, ErrorWatch.js).
@@ -16,11 +16,14 @@ export const ago = (value) => {
   if (hours < 48) return `${hours}h`;
   return `${Math.round(hours / 24)}d`;
 };
+export const STALE = "Hushwork was just updated. Reload the page to keep going (your chat is kept).";
 export async function call(run) {
   try {
     return await run();
   } catch (problem) {
     unstable_rethrow(problem);
+    // A new version of Hushwork went live while this page was open: the page's buttons point at the old one. Only a reload fixes that.
+    if (unstable_isUnrecognizedActionError(problem)) return { error: STALE, why: "stale" };
     return { error: "Could not reach Hushwork. Check your connection and try again." };
   }
 }

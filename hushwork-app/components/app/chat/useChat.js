@@ -179,7 +179,7 @@ export function useChat(userId) {
       if (!mine()) break;
       if (answer?.error) {
         if (answer.retryAfter && answer.retryAfter <= 90 && waits < WAITS_MAX) { waits += 1; step -= 1; setStatus({ text: "Waiting for the AI's free allowance", until: Date.now() + answer.retryAfter * 1000 }); await pause(answer.retryAfter + 1); continue; }
-        ended = { text: answer.retryAfter > 90 ? `${answer.error} It has room again in about ${Math.ceil(answer.retryAfter / 60)} minutes.` : answer.error, more: !["sensitive", "off", "auth", "paused", "limit_day", "empty"].includes(answer.why) };
+        ended = { text: answer.retryAfter > 90 ? `${answer.error} It has room again in about ${Math.ceil(answer.retryAfter / 60)} minutes.` : answer.error, more: !["sensitive", "off", "auth", "paused", "limit_day", "empty", "stale"].includes(answer.why), reload: answer.why === "stale" };
         break;
       }
       const calls = answer.calls ?? [];

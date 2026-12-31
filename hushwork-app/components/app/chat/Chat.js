@@ -316,6 +316,7 @@ export default function Chat({ userId, aiName = "" }) {
               <div role="alert" className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-surface p-4 text-sm">
                 <Icon name="CircleAlert" size={18} className="shrink-0 text-mute" /><span className="min-w-0 flex-1">{problem.text}</span>
                 {problem.more && <Btn size="sm" variant="secondary" onClick={work.more}>Continue</Btn>}
+                {problem.reload && <Btn size="sm" variant="secondary" onClick={() => window.location.reload()}>Reload</Btn>}
               </div>
             )}
           </div>
