@@ -241,3 +241,17 @@
    shimmer. Loading spinners (.hw-spin) still turn. */
 [data-calm] .hw-ping { display: none; }
 [data-calm] .hw-pulse-dot, [data-calm] .hw-beam::before, [data-calm] .hw-conic::before, [data-calm] .hw-shimmer-text { animation: none !important; }
+
+/* Hushwork Pilot's bar (components/pilot/Pilot.js). The page fills the bar's window, so it paints its own glass. */
+.hw-pilot { background: radial-gradient(120% 140% at 0% 0%, color-mix(in oklab, var(--accent) 14%, var(--surface)) 0%, var(--surface) 55%); }
+.hw-pilot-orb { background: radial-gradient(circle at 32% 28%, #c3a5ff 0%, var(--accent) 48%, #4c1d95 100%); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12) inset, 0 4px 16px color-mix(in oklab, var(--accent) 45%, transparent); }
+@keyframes hw-pilot-breathe { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 1px rgba(255,255,255,.12) inset, 0 0 0 0 color-mix(in oklab, var(--accent) 50%, transparent); } 50% { transform: scale(1.06); box-shadow: 0 0 0 1px rgba(255,255,255,.12) inset, 0 0 0 7px transparent; } }
+.hw-pilot-orb[data-busy] { animation: hw-pilot-breathe 1.6s var(--ease) infinite; }
+/* The hairline along the bottom of the bar: a light that runs while Pilot thinks, steady while it acts. */
+@keyframes hw-pilot-run { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.hw-pilot-line { position: absolute; inset: auto 0 0 0; height: 2px; overflow: hidden; }
+.hw-pilot-line::after { content: ""; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, var(--accent-text), transparent); animation: hw-pilot-run 1.15s var(--ease) infinite; }
+.hw-pilot-line[data-acting]::after { width: 100%; animation: none; background: linear-gradient(90deg, transparent, var(--accent), transparent); }
+@keyframes hw-pilot-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.hw-pilot-in { animation: hw-pilot-in 240ms var(--ease) both; }
+.hw-pilot input:focus-visible { outline: none; box-shadow: none; }

@@ -52,7 +52,7 @@ Folders work in Chrome and Edge on a computer, and in the Hushwork app for Windo
 
 ## The Windows app
 
-**Get the Windows app** on the chat page downloads one small file, `Hushwork.exe`. Open it and sign in. You can also drag a folder onto the file to start in that folder. Windows may say the publisher is unknown, because the file is not signed yet: press **More info**, then **Run anyway**, only if you downloaded it from hushwork.in. To connect an app like Gmail, it opens your normal browser.
+**Get the Windows app** on the chat page downloads one small file, `Hushwork.exe`. Open it and sign in. You can also drag a folder onto the file to start in that folder. Windows may say the publisher is unknown, because the file is not signed yet: press **More info**, then **Run anyway**, only if you downloaded it from hushwork.in. To connect an app like Gmail, it opens your normal browser. The app also has [Pilot](/docs/pilot), which uses your screen for you (Ctrl+Alt+H).
 
 ## Playbooks
 

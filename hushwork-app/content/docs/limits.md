@@ -21,6 +21,7 @@ The counts for AI use, sent actions, Linear tasks and sheet rows live in the dat
 | Looks for a client's reply (Get paid) | 6 | 60 |
 | Created Linear tasks | 3 | 15 |
 | Added Google Sheet rows | 5 | 30 |
+| Pilot steps (each look at your screen) | 30 | 800 |
 
 The per-minute numbers are for pressing Approve by hand. An Auto run or a schedule does its steps one after the other, so it may do up to 20 steps a minute; the daily numbers are the same either way.
 

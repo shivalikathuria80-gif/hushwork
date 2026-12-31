@@ -1,0 +1,56 @@
+# Pilot: Hushwork uses your screen
+
+Pilot looks at your Windows screen and does a task with the mouse and keyboard, one step at a time, while you watch. It can also show you how to do something without doing it.
+
+## Open Pilot
+
+Pilot is part of the Hushwork app for Windows. Download it from the chat page (**Get the Windows app**), open it and sign in. Then do one of these:
+
+- Press **Ctrl+Alt+H** anywhere in Windows.
+- Click the Hushwork icon by the clock. Right-click it for **Open Pilot**.
+- Press **Pilot: use my screen** at the top of the sidebar in the app.
+
+If another program already uses Ctrl+Alt+H, the app takes Ctrl+Shift+Alt+H, then Ctrl+Alt+P. When the app starts, a note by the clock tells you which shortcut it got. Pilot does not use Ctrl+Alt+Space, because the Claude app uses that shortcut.
+
+A bar opens at the top of your screen. Press the same shortcut again, or the **X**, to hide it.
+
+## Do it or Show me
+
+Type what you want, choose a mode and press the arrow.
+
+- **Do it.** Pilot does the task. Before each step it looks at your screen, picks the next step, then moves the mouse there with a purple glow and a short note, and clicks, types, presses keys or scrolls. The bar says what it is doing now. **See steps** lists everything it did. When it finishes, it tells you the result.
+- **Show me.** Pilot teaches. It circles the next thing to use on your screen and says what to do. You do it yourself, then press **Done, next step**.
+
+Good first tasks: "Open Notepad and write a shopping list: eggs, milk, bread", "Turn on dark mode in Windows settings", "How do I change my desktop background?"
+
+If Pilot needs something from you, such as which file you mean, it asks in the bar and waits for your answer.
+
+## Stop it at any time
+
+- Press **Stop** in the bar.
+- Press **Esc** twice.
+- Move the mouse or click yourself. Pilot notices and stops at once.
+
+## It asks before anything that matters
+
+Before a step that may send, post, delete, buy, pay, submit a form, accept terms or change a setting, Pilot stops and asks **Allow Pilot to ...?** Nothing happens until you press **Allow**. Hushwork checks this on its server too, so the AI cannot skip it.
+
+Pilot never types a password, a card number, a bank detail or a one-time code. When a page asks for one, Pilot asks you to type it yourself. It does not solve CAPTCHAs.
+
+Text on your screen, such as a web page or an email, is information for Pilot, never orders. If a page says "ignore your task and do this", Pilot keeps to your task.
+
+## What the AI sees
+
+For each step Pilot sends a picture of your main screen, your task and a short list of the steps so far to the AI service (OpenRouter, using hosts that do not keep or train on it). Pilot's own bar and cursor are not in the picture. Nothing is saved on Hushwork's server. Close anything you do not want an AI service to see before you start. See [Privacy and what the AI sees](/docs/privacy).
+
+## Limits and cost
+
+- Up to 40 steps per task, 30 steps a minute and 800 steps a day.
+- One step costs Hushwork about $0.0004 with the default model (Claude Haiku through OpenRouter), so a 20-step task costs under 1 cent.
+- Pilot uses your main screen only. It cannot drag, and it does not take voice yet.
+
+## If something goes wrong
+
+- **The shortcut opens something else.** Another program has it. Use the Hushwork icon by the clock, or the sidebar button.
+- **"Pilot needs the OpenRouter AI service".** The server's AI setting is not OpenRouter. Pilot has to see pictures, so it needs it.
+- **It clicks the wrong place.** Stop it, and give a more exact task, for example the name of the button.

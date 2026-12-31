@@ -55,6 +55,11 @@ class PilotBar : Form
 
     int Px(float points) { return (int)Math.Round(points * scale); }
 
+    protected override CreateParams CreateParams
+    {
+        get { CreateParams p = base.CreateParams; p.ClassStyle |= 0x20000; return p; } // CS_DROPSHADOW: a soft shadow under the bar
+    }
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
@@ -305,16 +310,19 @@ class PilotBar : Form
     }
 }
 
-// The see-through layer over the screen where Pilot draws its cursor ring, its words and, in Show me mode, the spot to use. Clicks go through it.
+// Pilot's own cursor: a small see-through window that follows the spot Pilot works on. It draws a soft purple halo, a ripple when it
+// clicks, a pill with what it is doing and, in Show me mode, a pulsing ring around the thing to use. Drawn with real transparency
+// (UpdateLayeredWindow), so the edges are smooth on any background. Clicks go through it, and it is left out of Pilot's screenshots.
 class PilotCursor : Form
 {
-    static readonly Color Key = Color.FromArgb(1, 2, 3);
     static readonly Color Accent = Color.FromArgb(124, 58, 237);
+    static readonly Color Light = Color.FromArgb(195, 165, 255);
     readonly Timer beat = new Timer();
-    Point at;
+    readonly float scale;
+    Point at;              // the spot, in screen pixels
     string words = "";
-    bool following, marking;
-    int tick;
+    bool marking, shown;
+    DateTime clicked = DateTime.MinValue, markedAt = DateTime.MinValue;
 
     public PilotCursor()
     {
@@ -322,22 +330,20 @@ class PilotCursor : Form
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
-        Bounds = Screen.PrimaryScreen.Bounds;
-        BackColor = Key;
-        TransparencyKey = Key;
-        DoubleBuffered = true;
-        beat.Interval = 40;
-        beat.Tick += delegate { tick++; if (marking || following) Invalidate(); };
+        using (Graphics g = CreateGraphics()) scale = g.DpiX / 96f;
+        Size = new Size(Px(480), Px(220));
+        beat.Interval = 16;
+        beat.Tick += delegate { Draw(); };
     }
 
+    int Px(float points) { return (int)Math.Round(points * scale); }
     protected override bool ShowWithoutActivation { get { return true; } }
-
     protected override CreateParams CreateParams
     {
         get
         {
             CreateParams p = base.CreateParams;
-            p.ExStyle |= 0x20 | 0x80 | 0x8 | 0x08000000; // click-through, no taskbar button, on top, never takes the keyboard
+            p.ExStyle |= 0x80000 | 0x20 | 0x80 | 0x8 | 0x08000000; // layered, click-through, no taskbar button, on top, never takes the keyboard
             return p;
         }
     }
@@ -350,55 +356,104 @@ class PilotCursor : Form
 
     void Appear()
     {
-        if (!Visible) { Bounds = Screen.PrimaryScreen.Bounds; Show(); }
+        if (!shown) { shown = true; Show(); }
         beat.Start();
+        Draw();
     }
 
-    Point Local(Point screen) { return new Point(screen.X - Left, screen.Y - Top); }
+    public void Follow(Point where, string say) { at = where; if (say != null) words = say; marking = false; Appear(); }
+    public void Pulse(Point where) { at = where; clicked = DateTime.UtcNow; Appear(); }
+    public void Say(string say) { words = say ?? ""; at = Cursor.Position; marking = false; Appear(); }
+    public void Mark(Point where, string say) { at = where; words = say ?? ""; marking = true; markedAt = DateTime.UtcNow; Appear(); }
+    public void Clear() { marking = false; words = ""; beat.Stop(); if (shown) { shown = false; Hide(); } }
 
-    public void Follow(Point where, string say) { at = Local(where); words = say ?? ""; following = true; marking = false; Appear(); Invalidate(); }
-    public void Pulse(Point where) { at = Local(where); tick = 0; following = true; Appear(); Invalidate(); }
-    public void Say(string say) { words = say ?? ""; at = Local(Cursor.Position); following = true; Appear(); Invalidate(); }
-    public void Mark(Point where, string say) { at = Local(where); words = say ?? ""; marking = true; following = false; tick = 0; Appear(); Invalidate(); }
-    public void Clear() { following = false; marking = false; words = ""; beat.Stop(); if (Visible) Hide(); }
-
-    protected override void OnPaint(PaintEventArgs e)
+    static GraphicsPath Pill(RectangleF r)
     {
-        Graphics g = e.Graphics;
-        g.SmoothingMode = SmoothingMode.None; // the see-through colour must stay exact at the edges
-        float s = Dpi() / 96f;
-        if (marking)
-        {
-            int r = (int)((26 + 6 * Math.Sin(tick / 4.0)) * s);
-            using (Pen ring = new Pen(Accent, 4 * s)) g.DrawEllipse(ring, at.X - r, at.Y - r, 2 * r, 2 * r);
-            using (Pen inner = new Pen(Color.White, 2 * s)) g.DrawEllipse(inner, at.X - r + 5 * s, at.Y - r + 5 * s, 2 * r - 10 * s, 2 * r - 10 * s);
-            Label(g, words, at, (int)(40 * s), s);
-        }
-        else if (following)
-        {
-            int r = (int)(18 * s);
-            using (Pen ring = new Pen(Accent, 3 * s)) g.DrawEllipse(ring, at.X - r, at.Y - r, 2 * r, 2 * r);
-            Label(g, words, at, (int)(26 * s), s);
-        }
+        GraphicsPath path = new GraphicsPath();
+        float d = r.Height;
+        path.AddArc(r.Left, r.Top, d, d, 90, 180);
+        path.AddArc(r.Right - d, r.Top, d, d, 270, 180);
+        path.CloseFigure();
+        return path;
     }
 
-    float Dpi() { using (Graphics g = CreateGraphics()) return g.DpiX; }
-
-    void Label(Graphics g, string text, Point near, int gap, float s)
+    // One frame: draws into a bitmap with an alpha channel and hands it to Windows in one go.
+    void Draw()
     {
-        if (string.IsNullOrEmpty(text)) return;
-        if (text.Length > 90) text = text.Substring(0, 88) + "…";
-        using (Font font = new Font("Segoe UI", 10.5f, FontStyle.Bold))
+        if (!shown || IsDisposed) return;
+        int w = Width, h = Height, pad = Px(40);
+        Point origin = new Point(at.X - pad, at.Y - pad);   // the spot sits at (pad, pad) inside the window
+        double t = (DateTime.UtcNow - markedAt).TotalSeconds;
+        double sinceClick = (DateTime.UtcNow - clicked).TotalSeconds;
+        using (Bitmap frame = new Bitmap(w, h, PixelFormat.Format32bppPArgb))
         {
-            SizeF size = g.MeasureString(text, font, (int)(320 * s));
-            int w = (int)size.Width + (int)(20 * s), h = (int)size.Height + (int)(12 * s);
-            int x = near.X + gap, y = near.Y + gap / 2;
-            if (x + w > Width) x = near.X - gap - w;
-            if (y + h > Height) y = near.Y - gap - h;
-            using (SolidBrush fill = new SolidBrush(Accent)) g.FillRectangle(fill, x, y, w, h);
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit; // no soft edges against the see-through colour
-            g.DrawString(text, font, Brushes.White, new RectangleF(x + 10 * s, y + 6 * s, w - 20 * s, h - 12 * s));
+            using (Graphics g = Graphics.FromImage(frame))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                g.Clear(Color.Transparent);
+                float cx = pad, cy = pad;
+                if (marking)
+                {
+                    // Show me: a ring that breathes around the spot, over a faint fill.
+                    float r = Px(24) + (float)(Px(5) * Math.Sin(t * 3.2));
+                    using (SolidBrush fill = new SolidBrush(Color.FromArgb(46, Accent))) g.FillEllipse(fill, cx - r, cy - r, 2 * r, 2 * r);
+                    using (Pen glow = new Pen(Color.FromArgb(70, Light), Px(8))) g.DrawEllipse(glow, cx - r, cy - r, 2 * r, 2 * r);
+                    using (Pen ring = new Pen(Accent, Px(3))) g.DrawEllipse(ring, cx - r, cy - r, 2 * r, 2 * r);
+                    using (SolidBrush dot = new SolidBrush(Color.White)) g.FillEllipse(dot, cx - Px(3), cy - Px(3), Px(6), Px(6));
+                }
+                else
+                {
+                    // Do it: a soft halo at the tip of the mouse, and a ripple for a moment after each click.
+                    for (int i = 4; i >= 1; i--)
+                    {
+                        float r = Px(5 + 4 * i);
+                        using (SolidBrush halo = new SolidBrush(Color.FromArgb(18 + 6 * (4 - i), Accent))) g.FillEllipse(halo, cx - r, cy - r, 2 * r, 2 * r);
+                    }
+                    using (Pen edge = new Pen(Color.FromArgb(210, Light), Px(1.5f))) g.DrawEllipse(edge, cx - Px(9), cy - Px(9), Px(18), Px(18));
+                    if (sinceClick < 0.45)
+                    {
+                        float k = (float)(sinceClick / 0.45);
+                        float r = Px(10) + Px(26) * k;
+                        using (Pen ripple = new Pen(Color.FromArgb((int)(220 * (1 - k)), Accent), Px(3) * (1 - k) + 1)) g.DrawEllipse(ripple, cx - r, cy - r, 2 * r, 2 * r);
+                    }
+                }
+                if (!string.IsNullOrEmpty(words))
+                {
+                    string text = words.Length > 80 ? words.Substring(0, 78) + "…" : words;
+                    using (Font font = new Font("Segoe UI Semibold", 10f))
+                    {
+                        SizeF size = g.MeasureString(text, font, Px(340));
+                        float lw = size.Width + Px(26), lh = Math.Max(Px(30), size.Height + Px(10));
+                        float lx = cx + Px(marking ? 34 : 22), ly = cy + Px(marking ? 6 : 14);
+                        if (origin.X + lx + lw > Screen.PrimaryScreen.Bounds.Right) lx = cx - Px(22) - lw;
+                        RectangleF box = new RectangleF(lx, ly, lw, lh);
+                        using (GraphicsPath shadow = Pill(new RectangleF(lx, ly + Px(3), lw, lh)))
+                        using (SolidBrush soft = new SolidBrush(Color.FromArgb(60, 0, 0, 0))) g.FillPath(soft, shadow);
+                        using (GraphicsPath pill = lh > Px(34) ? Rounded(box, Px(12)) : Pill(box))
+                        {
+                            using (LinearGradientBrush fill = new LinearGradientBrush(box, Color.FromArgb(250, 139, 79, 245), Color.FromArgb(250, 109, 40, 217), LinearGradientMode.Vertical)) g.FillPath(fill, pill);
+                            using (Pen rim = new Pen(Color.FromArgb(60, 255, 255, 255), 1)) g.DrawPath(rim, pill);
+                        }
+                        g.DrawString(text, font, Brushes.White, new RectangleF(lx + Px(13), ly + (lh - size.Height) / 2, lw - Px(26), size.Height + 2));
+                    }
+                }
+            }
+            Native.Paint(Handle, frame, origin);
         }
+        if (!marking && (DateTime.UtcNow - clicked).TotalSeconds > 0.5 && string.IsNullOrEmpty(words)) beat.Stop();
+    }
+
+    static GraphicsPath Rounded(RectangleF r, float radius)
+    {
+        GraphicsPath path = new GraphicsPath();
+        float d = radius * 2;
+        path.AddArc(r.Left, r.Top, d, d, 180, 90);
+        path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
+        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
     }
 }
 
@@ -589,4 +644,36 @@ static class Native
     [DllImport("user32.dll")] public static extern bool UnhookWindowsHookEx(IntPtr hook);
     [DllImport("user32.dll")] public static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr kind, IntPtr data);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr GetModuleHandle(string name);
+
+    [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int cx; public int cy; }
+    [StructLayout(LayoutKind.Sequential, Pack = 1)] public struct BLENDFUNCTION { public byte BlendOp; public byte BlendFlags; public byte SourceConstantAlpha; public byte AlphaFormat; }
+    [DllImport("user32.dll", SetLastError = true)] static extern bool UpdateLayeredWindow(IntPtr window, IntPtr screenDc, ref POINT position, ref SIZE size, IntPtr sourceDc, ref POINT sourcePosition, int key, ref BLENDFUNCTION blend, int flags);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr window);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr window, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr thing);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr thing);
+
+    // Shows a picture with its own transparency in a layered window at `where` (screen pixels).
+    public static void Paint(IntPtr window, Bitmap picture, Point where)
+    {
+        IntPtr screen = GetDC(IntPtr.Zero), memory = CreateCompatibleDC(screen), bitmap = IntPtr.Zero, old = IntPtr.Zero;
+        try
+        {
+            bitmap = picture.GetHbitmap(Color.FromArgb(0));
+            old = SelectObject(memory, bitmap);
+            SIZE size = new SIZE { cx = picture.Width, cy = picture.Height };
+            POINT source = new POINT(), target = new POINT { X = where.X, Y = where.Y };
+            BLENDFUNCTION blend = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
+            UpdateLayeredWindow(window, screen, ref target, ref size, memory, ref source, 0, ref blend, 2);
+        }
+        finally
+        {
+            if (old != IntPtr.Zero) SelectObject(memory, old);
+            if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
+            DeleteDC(memory);
+            ReleaseDC(IntPtr.Zero, screen);
+        }
+    }
 }
