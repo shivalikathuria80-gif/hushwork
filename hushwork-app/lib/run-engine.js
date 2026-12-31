@@ -164,7 +164,7 @@ export function planOnlyWarning(steps) {
   const only = planOnlySteps(steps);
   if (only.length === 0) return "";
   const named = only.slice(0, 3).map((one) => `"${one.title.slice(0, 40)}" (step ${one.index + 1})`).join(", ");
-  return `Heads up: ${only.length === 1 ? "this step only describes" : `${only.length} steps only describe`} what would happen and will not really do anything: ${named}${only.length > 3 ? ", and more" : ""}. To really send, create or add something, use "Do something in another app".`;
+  return `Note: ${only.length === 1 ? "this step only describes" : `${only.length} steps only describe`} what would happen and will not really do anything: ${named}${only.length > 3 ? ", and more" : ""}. To really send, create or add something, use "Do something in another app".`;
 }
 
 // What you read before approving a web call. The server reads the address from the saved run again when you approve.

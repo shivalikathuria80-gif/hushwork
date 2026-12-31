@@ -63,7 +63,7 @@ export default function TemplateLibrary({ items }) {
                   <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent-subtle text-accent-text"><Icon name={template.icon} size={18} /></span>
                   {template.needs && (
                     <span className="rounded-md border border-line-strong bg-surface px-2 text-right text-xs font-medium text-ink">
-                      {template.needs === "Nothing" ? "Works now" : `Works with ${template.needs}`}
+                      {template.needs === "Nothing" ? "No setup needed" : `Needs ${template.needs}`}
                     </span>
                   )}
                 </span>

@@ -796,7 +796,7 @@ export async function approveActionStep(input, who, { auto = false } = {}) {
   // still counts as DONE: the file exists, so Approve is refused from now on and nothing makes a second one.
   const link = done.link ? `\n${done.link}` : "";
   const outcome = done.note
-    ? `${action.done(values)}: ${title.text}${link}\nHeads up: ${done.note}`.slice(0, 900)
+    ? `${action.done(values)}: ${title.text}${link}\nNote: ${done.note}`.slice(0, 900)
     : `${action.done(values)}: ${title.text}${link}${details.text ? `\n${details.text}` : ""}`.slice(0, 700);
   return saveLiveRun(supabase, run, { ...step, status: "done", outcome });
 }

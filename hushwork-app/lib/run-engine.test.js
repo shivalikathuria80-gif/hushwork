@@ -234,9 +234,9 @@ test("plan-only steps: a Send, a Write, a Find that looks nowhere real and a pla
   assert.deepEqual(planOnlySteps(steps), [{ index: 3, title: "Send a message" }, { index: 5, title: "Do the task" }]);
   assert.equal(isPlanOnly(steps[4]), false, "the real email is not plan-only");
   const warning = planOnlyWarning(steps);
-  assert.match(warning, /^Heads up: 2 steps only describe/);
+  assert.match(warning, /^Note: 2 steps only describe/);
   assert.ok(warning.includes('"Send a message" (step 4)') && warning.includes("Do something in another app"));
-  assert.match(planOnlyWarning([steps[3]]), /^Heads up: this step only describes/);
+  assert.match(planOnlyWarning([steps[3]]), /^Note: this step only describes/);
   assert.equal(planOnlyWarning([steps[0], steps[1], steps[4]]), "", "nothing to warn about when every step really does something");
   assert.equal(planOnlyWarning([]), "");
   assert.equal(planOnlyWarning(undefined), "");

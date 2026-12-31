@@ -95,7 +95,7 @@ test("a sheet that was made but could not be filled is recorded as DONE with an 
     assert.deepEqual(history(supabase, first.runId, index), ["pending", "done"]);
     const outcome = lastOutcome(supabase, first.runId, index);
     assert.match(outcome, /^Created a Google Sheet: Weekly report\nhttps:\/\/docs\.google\.com\/spreadsheets\/d\//);
-    assert.match(outcome, /Heads up: The spreadsheet was created, but its rows may not have been added\./);
+    assert.match(outcome, /Note: The spreadsheet was created, but its rows may not have been added\./);
     assert.match(outcome, /will not try again by itself/);
     const again = await approveActionStep({ runId: first.runId, index, confirmRetry: true }, who);
     assert.match(again.error, /already/i);

@@ -65,7 +65,7 @@ export default function Workspace({ children, ai, plugin = null }) {
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-subtle text-accent-text "><Icon name={template.icon} size={18} /></span>
                 <span className="min-w-0">
                   <span className="block font-medium">{template.title}</span>
-                  <span className="mt-1 block font-mono text-xs text-mute">{template.needs === "Nothing" ? "Works now" : `Works with ${template.needs}`}</span>
+                  <span className="mt-1 block font-mono text-xs text-mute">{template.needs === "Nothing" ? "No setup needed" : `Needs ${template.needs}`}</span>
                 </span>
               </Link>
             </li>

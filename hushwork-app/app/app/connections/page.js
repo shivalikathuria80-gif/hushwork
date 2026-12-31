@@ -9,178 +9,126 @@ import { getComposioKey } from "@/lib/connectors/composio-env";
 import { listConnected } from "@/lib/connectors/composio";
 import DisconnectApp from "@/components/app/DisconnectApp";
 import ConnectionsCatalog from "@/components/app/ConnectionsCatalog";
-import AppLogo, { AppLogos } from "@/components/AppLogo";
 import { GOOGLE_SOON, googleOpenFor } from "@/lib/connectors/google-gate";
 
 export const metadata = { title: "Connections - Hushwork", robots: { index: false, follow: false } };
 
-// Which logos stand for each connection: Google is four products behind one sign-in. Anything else uses its own id (lib/app-logos.js).
-const LOGO_IDS = { google: ["calendar", "sheets", "gmail", "drive"] };
-
-// How many apps a person can connect here: the two with their own Connect button, and every catalog app that is not marked unavailable.
+// How many apps a person can connect here: the two with their own sign-in, and every catalog app that is not marked unavailable.
 const CONNECTABLE = APP_LIST.length + CATALOG_APPS.filter((app) => !app.unavailable).length;
 
-// What the short message in the address means (the Connect button sends the person back with ?linear=... or ?google=...).
+// What the short message in the address means (Connect sends the person back with ?linear=..., ?google=... or ?composio=...).
 const RESULTS = {
   connected: ["ok", "Connected."],
-  denied: ["problem", "You pressed Cancel, so nothing was connected."],
-  expired: ["problem", "That took too long, or it came from another window. Press Connect again."],
-  failed: ["problem", "The sign-in was not accepted. Press Connect again."],
-  save: ["problem", "The app said yes, but saving it failed. Try again in a minute."],
-  setup: ["problem", "That app is not available yet."],
+  denied: ["problem", "Sign-in was cancelled. Nothing was connected."],
+  expired: ["problem", "The sign-in expired or was opened in another window. Select Connect again."],
+  failed: ["problem", "The sign-in was not accepted. Select Connect again."],
+  save: ["problem", "The app approved access, but the connection could not be saved. Try again in a minute."],
+  setup: ["problem", "This integration is not available yet."],
   soon: ["problem", GOOGLE_SOON],
 };
+const COMPOSIO_RESULTS = {
+  done: ["ok", "Sign-in finished. Apps you authorized now show as Connected."],
+  setup: ["problem", "These integrations are not available yet."],
+  failed: ["problem", "The sign-in could not be started. Try again in a minute."],
+  unavailable: ["problem", "This app cannot be connected yet."],
+  slow: ["problem", "Too many requests. Wait a minute and try again."],
+};
 
-const buttonLook = "inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-transparent bg-accent px-5 text-[15px] font-semibold text-on-accent transition-[background-color] duration-120 ease-standard hover:bg-accent-hover active:bg-accent-active md:h-9 md:text-sm";
+// The integrations that come with Hushwork and need no sign-in.
+const BUILT_IN = [
+  { id: "web", name: "Web pages", about: "Reads a public https page when a workflow step asks for it." },
+  { id: "mcp", name: "MCP servers", about: "Gives AI steps read-only tools from an MCP server you add to a workflow." },
+];
+
+// The shelf (category) each app with its own sign-in sits on.
+const NATIVE_SHELF = { linear: "tasks", google: "google" };
+
+const connectLook = "inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-field bg-surface px-4 text-sm font-semibold text-ink shadow-sm transition-[background-color,border-color] duration-120 ease-standard hover:border-accent-edge hover:bg-raised active:bg-line";
 
 export default function ConnectionsPage({ searchParams }) {
-  const fallback = <span aria-hidden="true" className="block h-6 w-40 rounded-md bg-raised" />;
   return (
-    <main id="main" className="mx-auto w-full max-w-3xl px-5 py-10 sm:px-8 lg:px-12 lg:py-16">
-      <h1 tabIndex={-1} className="text-[length:clamp(1.75rem,2.6vw,2.25rem)] font-bold leading-[1.15] tracking-[-0.01em] outline-offset-4">Connections</h1>
-      <p className="mt-3 max-w-[60ch] text-[15px] text-mute">Connect any of {CONNECTABLE} apps so workflows can use them. Nothing runs until you approve it.</p>
-
-      {APP_LIST.map((entry) => (
-        <section key={entry.id} aria-labelledby={`${entry.id}-heading`} className="mt-8">
-          <div className="flex items-center gap-3">
-            <AppLogos ids={LOGO_IDS[entry.id] ?? [entry.id]} />
-            <h2 id={`${entry.id}-heading`} className="text-xl font-semibold leading-[1.35] tracking-tight">{entry.heading}</h2>
-          </div>
-          <div className="mt-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-            <Suspense fallback={fallback}><AppCard entry={entry} searchParams={searchParams} /></Suspense>
-          </div>
-          {entry.id === "google" && (
-            <p className="mt-2 max-w-[65ch] text-[13px] text-mute">
-              Hushwork{"’"}s use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" className="underline">Google API Services User Data Policy</a>, including the Limited Use requirements. It is never used to train AI models. <a href="/privacy#google-user-data" className="underline">How Hushwork uses Google data</a>.
-            </p>
-          )}
-        </section>
-      ))}
-
-      <section aria-labelledby="catalog-heading" className="mt-8">
-        <div className="flex items-center gap-3">
-          <AppLogos ids={CATALOG_APPS.slice(0, 6).map((app) => app.id)} size={32} />
-          <h2 id="catalog-heading" className="text-xl font-semibold leading-[1.35] tracking-tight">All apps (through Composio)</h2>
-        </div>
-        <p className="mt-2 max-w-[65ch] text-sm text-mute">Reads from your apps, and acts only when you approve it.</p>
-        <div className="mt-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-          <Suspense fallback={fallback}><Catalog searchParams={searchParams} /></Suspense>
-        </div>
-      </section>
-
-      <section aria-labelledby="web-heading" className="mt-8">
-        <div className="flex items-center gap-3">
-          <AppLogo id="web" label="Web addresses" />
-          <h2 id="web-heading" className="text-xl font-semibold leading-[1.35] tracking-tight">Web addresses</h2>
-        </div>
-        <div className="mt-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-          <p className="flex items-center gap-2 font-medium"><Icon name="CircleCheck" className="text-success" />Works now. Nothing to set up.</p>
-          <p className="mt-2 text-sm text-mute">Reads one https web page when you approve it.</p>
-        </div>
-      </section>
-
-      <section aria-labelledby="mcp-heading" className="mt-8">
-        <div className="flex items-center gap-3">
-          <AppLogo id="mcp" label="MCP servers" />
-          <h2 id="mcp-heading" className="text-xl font-semibold leading-[1.35] tracking-tight">MCP servers</h2>
-        </div>
-        <div className="mt-3 rounded-2xl border border-line bg-surface p-4 shadow-sm">
-          <p className="flex items-center gap-2 font-medium"><Icon name="CircleCheck" className="text-success" />Works now. Nothing to set up.</p>
-          <p className="mt-2 text-sm text-mute">Lets the AI use read-only tools from an MCP server you add to a workflow.</p>
-        </div>
-      </section>
-
+    <main id="main" className="mx-auto w-full max-w-6xl px-5 py-10 sm:px-8 lg:px-12 lg:py-14">
+      <header className="flex flex-col gap-1 border-b border-line pb-6">
+        <h1 tabIndex={-1} className="text-[length:clamp(1.75rem,2.6vw,2.25rem)] font-bold leading-[1.15] tracking-[-0.01em] outline-offset-4">Connections</h1>
+        <p className="max-w-[65ch] text-[15px] text-mute">Connect the tools your team uses. {CONNECTABLE} integrations are available. Workflows read from connected apps, and every write waits for your approval.</p>
+      </header>
+      <Suspense fallback={<Loading />}><Integrations searchParams={searchParams} /></Suspense>
+      <footer className="mt-12 border-t border-line pt-6 text-[13px] text-mute">
+        <p className="max-w-[80ch]">
+          Hushwork{"’"}s use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" className="underline">Google API Services User Data Policy</a>, including the Limited Use requirements. It is never used to train AI models. <a href="/privacy#google-user-data" className="underline">How Hushwork uses Google data</a>.
+        </p>
+        <p className="mt-2 max-w-[80ch]">Most integrations are provided through Composio, which stores each sign-in. For apps that use an API key, the key is entered on Composio{"’"}s page and never reaches Hushwork.</p>
+      </footer>
     </main>
   );
 }
 
-// What the short message in the address means after the Composio sign-in page sends the person back (?composio=...).
-const COMPOSIO_RESULTS = {
-  done: ["ok", "Back from the sign-in. If you finished it, the app now says Connected."],
-  setup: ["problem", "These apps are not available yet."],
-  failed: ["problem", "Composio could not start that sign-in. Try again in a minute."],
-  unavailable: ["problem", "That app cannot be connected yet. Its box says why."],
-  slow: ["problem", "You pressed Connect a lot. Wait a minute and try again."],
-};
-
-// The catalog: apps reached through Composio (composio.dev), which keeps each person's sign-in. It reads the session and asks Composio which
-// apps this person connected, so it sits inside <Suspense>. The search, chips and cards are a client component (components/app/ConnectionsCatalog.js),
-// so only plain fields go to it (some apps carry RegExps in `input`, which cannot cross to the browser).
-async function Catalog({ searchParams }) {
-  const user = await requireUser();
-  const params = await searchParams;
-  const result = params.composio;
-  const note = typeof result === "string" && Object.hasOwn(COMPOSIO_RESULTS, result) ? COMPOSIO_RESULTS[result] : null;
-  const key = getComposioKey();
-  const listed = key ? await listConnected({ key, userId: user.id }) : null;
-  const connected = new Set((listed?.accounts ?? []).map((account) => account.toolkit));
-  const mode = !key ? "off" : listed?.error ? "error" : "ready";
-  const apps = CATALOG_APPS.map((app) => ({
-    id: app.id,
-    name: app.name,
-    about: app.about ?? "",
-    what: app.what ?? "",
-    words: Object.hasOwn(SEARCH_WORDS, app.id) ? SEARCH_WORDS[app.id] : "",
-    shelf: shelfOf(app.id),
-    connected: mode === "ready" && !app.unavailable && connected.has(app.toolkit),
-    unavailable: app.unavailable ?? null,
-    key: app.auth === "key",
-  }));
-  const shelves = SHELVES.map(({ id, name, about }) => ({ id, name, about }));
-
+function Loading() {
   return (
-    <div>
-      {note && (
-        <p role="status" className="mb-3 flex items-start gap-2 rounded-xl bg-raised px-3 py-2 text-sm">
-          <Icon name={note[0] === "ok" ? "CircleCheck" : "CircleAlert"} className={`mt-0.5 shrink-0 ${note[0] === "ok" ? "text-success" : "text-error"}`} />{note[1]}
-        </p>
-      )}
-      {mode === "off" && <p className="mb-3 text-sm text-mute">Not available yet.</p>}
-      {mode === "error" && (
-        <p role="alert" className="mb-3 flex items-start gap-2 rounded-xl bg-raised px-3 py-2 text-sm"><Icon name="CircleAlert" className="mt-0.5 shrink-0 text-error" />{listed.error}</p>
-      )}
-      <ConnectionsCatalog shelves={shelves} apps={apps} mode={mode} />
+    <div aria-hidden="true" className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      {[0, 1, 2, 3, 4, 5].map((n) => <span key={n} className="block h-44 rounded-xl border border-line bg-raised" />)}
     </div>
   );
 }
 
-// One app's box (one entry of lib/connectors/app-list.js). It reads the session and the database, so it sits inside <Suspense>.
-async function AppCard({ entry, searchParams }) {
-  const app = entry.id;
+// Reads the session, the saved sign-ins and Composio's list of connected apps, then hands plain data to the client grid
+// (components/app/ConnectionsCatalog.js). Buttons for the two apps with their own sign-in are made here, so their Connect links
+// and Disconnect stay server-built.
+async function Integrations({ searchParams }) {
   const user = await requireUser();
   const params = await searchParams;
-  const status = (await connectorStatus(await createClient(), user.id))[app];
-  const result = params[app];
-  const note = typeof result === "string" && Object.hasOwn(RESULTS, result) ? RESULTS[result] : null;
-  const soon = app === "google" && !googleOpenFor(user.id); // paused for this account until Google approves Hushwork (lib/connectors/google-gate.js)
-  const ready = status.hasApp && status.hasKey && !status.tableMissing && !soon; // the one-time setup is done
-  const name = entry.name;
+  const statuses = await connectorStatus(await createClient(), user.id);
+  const key = getComposioKey();
+  const listed = key ? await listConnected({ key, userId: user.id }) : null;
+  const linked = new Set((listed?.accounts ?? []).map((account) => account.toolkit));
+  const mode = !key ? "off" : listed?.error ? "error" : "ready";
+
+  const notes = [];
+  for (const entry of APP_LIST) {
+    const result = params[entry.id];
+    if (typeof result === "string" && Object.hasOwn(RESULTS, result)) notes.push({ tone: RESULTS[result][0], text: `${entry.name}: ${RESULTS[result][1]}` });
+  }
+  if (typeof params.composio === "string" && Object.hasOwn(COMPOSIO_RESULTS, params.composio)) notes.push({ tone: COMPOSIO_RESULTS[params.composio][0], text: COMPOSIO_RESULTS[params.composio][1] });
+  if (mode === "error") notes.push({ tone: "problem", text: listed.error });
+
+  const native = APP_LIST.map((entry) => nativeTile(entry, statuses[entry.id], user));
+  const builtIn = BUILT_IN.map((entry) => ({ ...entry, shelf: "builtin", words: "built in", status: "builtin" }));
+  const catalog = CATALOG_APPS.map((app) => {
+    const connected = mode === "ready" && !app.unavailable && linked.has(app.toolkit);
+    return {
+      id: app.id,
+      name: app.name,
+      about: app.about ?? "",
+      words: [app.what ?? "", Object.hasOwn(SEARCH_WORDS, app.id) ? SEARCH_WORDS[app.id] : ""].join(" "),
+      shelf: shelfOf(app.id),
+      status: app.unavailable || mode === "off" ? "soon" : connected ? "connected" : "available",
+      key: app.auth === "key",
+    };
+  });
+  const shelves = [{ id: "builtin", name: "Built in", about: "Included with Hushwork. No sign-in required." }, ...SHELVES.map(({ id, name, about }) => ({ id, name, about }))];
 
   return (
-    <div>
-      {note && (
-        <p role="status" className="mb-3 flex items-start gap-2 rounded-xl bg-raised px-3 py-2 text-sm">
-          <Icon name={note[0] === "ok" ? "CircleCheck" : "CircleAlert"} className={`mt-0.5 shrink-0 ${note[0] === "ok" ? "text-success" : "text-error"}`} />{note[1]}
+    <>
+      {notes.map((note, index) => (
+        <p key={index} role={note.tone === "ok" ? "status" : "alert"} className="mt-6 flex items-start gap-2 rounded-xl border border-line bg-raised px-4 py-3 text-sm">
+          <Icon name={note.tone === "ok" ? "CircleCheck" : "CircleAlert"} className={`mt-0.5 shrink-0 ${note.tone === "ok" ? "text-success" : "text-error"}`} />{note.text}
         </p>
-      )}
-
-      {status.connected ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="flex min-w-0 flex-1 items-center gap-2 font-medium"><Icon name="CircleCheck" className="text-success" />Connected.</p>
-          <DisconnectApp app={app} label={name} />
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="flex min-w-0 flex-1 items-center gap-2 font-medium">
-            <Icon name={status.personalKey ? "CircleCheck" : soon ? "Clock" : "CircleAlert"} className={status.personalKey ? "text-success" : "text-mute"} />
-            {status.personalKey ? "Working with the key in .env.local (this computer only)." : soon ? "Coming soon." : ready ? "Not connected yet." : "Not available yet."}
-          </p>
-          {/* A plain link on purpose: it must not be pre-loaded in the background, because opening it starts the sign-in. */}
-          {ready && <a href={`/api/connect/${app}`} className={buttonLook}>Connect {name}</a>}
-        </div>
-      )}
-
-      <p className="mt-3 text-sm text-mute">{entry.about}</p>
-    </div>
+      ))}
+      <ConnectionsCatalog shelves={shelves} apps={[...builtIn, ...native, ...catalog]} />
+    </>
   );
+}
+
+// One app with its own sign-in (lib/connectors/app-list.js), as a tile: its status and the button that goes with it.
+function nativeTile(entry, status, user) {
+  const app = entry.id;
+  const name = entry.name;
+  const soon = app === "google" && !googleOpenFor(user.id); // paused for this account until Google approves Hushwork (lib/connectors/google-gate.js)
+  const ready = status.hasApp && status.hasKey && !status.tableMissing && !soon; // the one-time setup is done
+  const tile = { id: app, name: entry.heading, about: entry.about, shelf: NATIVE_SHELF[app] ?? "more", words: app };
+  if (status.connected) return { ...tile, status: "connected", action: <DisconnectApp app={app} label={name} /> };
+  if (status.personalKey) return { ...tile, status: "connected", detail: "Using a local developer key." };
+  if (!ready) return { ...tile, status: "soon" };
+  // A plain link on purpose: it must not be pre-loaded in the background, because opening it starts the sign-in.
+  return { ...tile, status: "available", action: <a href={`/api/connect/${app}`} aria-label={`Connect ${name}`} className={connectLook}>Connect</a> };
 }
