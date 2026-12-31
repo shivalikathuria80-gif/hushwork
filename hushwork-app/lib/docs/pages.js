@@ -14,6 +14,7 @@ export const DOC_GROUPS = [
     pages: [
       { slug: "chat", title: "The chat: give it a whole job" },
       { slug: "pilot", title: "Pilot: Hushwork uses your screen" },
+      { slug: "chrome", title: "Hushwork for Chrome" },
       { slug: "get-paid", title: "Get paid: late invoices and reminders" },
       { slug: "agents", title: "Agents: describe it and it runs" },
       { slug: "agent", title: "Your Hushwork Agent" },

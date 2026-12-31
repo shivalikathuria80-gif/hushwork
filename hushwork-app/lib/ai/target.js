@@ -18,6 +18,8 @@ export const OPENROUTER_MODELS = {
   copilot: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
   agent: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
   look: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
+  // Hushwork for Chrome (lib/ai/browser.js): one small step per call, reading the page as text, so the big model for good judgement.
+  browser: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
   summary: ["openai/gpt-oss-20b", "openai/gpt-oss-120b"],
   dev: ["openai/gpt-oss-20b", "openai/gpt-oss-120b"],
 };

@@ -77,3 +77,7 @@ AI models are bad at adding up in their head. So Hushwork does maths with real c
 - One job pauses after 24 steps. Press **Continue**.
 - It cannot read scans and photos, and it cannot make PDF or PowerPoint files.
 - Chats are kept in your browser only. They do not follow you to another computer.
+
+## Jobs on websites
+
+When a job happens on a website Hushwork has no connection for, the chat can hand it to **Hushwork for Chrome**, which works in a new tab of your own Chrome and asks you in the chat before any step that sends, buys, posts or deletes. See [Hushwork for Chrome](/docs/chrome).

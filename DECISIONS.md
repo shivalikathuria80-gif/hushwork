@@ -99,6 +99,7 @@ Last updated: 2026-12-29
 | D-055 | Agents: describe a task in one sentence on the Agents page; Hushwork plans it, saves it (a workflow with kind = agent), schedules it if the sentence says when, and runs it once; writing steps still wait for Approve | ✅ | 2026-11-06 |
 | D-062 | Get Paid: one page for late invoices, four template reminders, each approved, never sent twice, stopped by a reply | ✅ | 2026-12-27 |
 | D-063 | The home page is a chat that does whole jobs in many steps, in the person's folder and apps; 50 playbooks; a small Windows app | ✅ | 2026-12-29 |
+| D-067 | Hushwork for Chrome: an extension that lets the agent, the chat and bots work in the person's own signed-in Chrome, reading pages as text, one checked step at a time, asking before anything consequential | ✅ | 2026-12-31 |
 | D-066 | Hushwork Pilot: Ctrl+Alt+H (or the tray icon or the app's Pilot button) in the Windows app opens a bar that sees the screen and works the mouse and keyboard one step at a time, or shows how | ✅ | 2026-12-31 |
 | D-065 | The chat is an agent desk: the Agent channel first, channels, the person's own bots, a task list and Needs you; the old always-on Hushwork Agent is removed | ✅ | 2026-12-31 |
 | D-064 | The chat has two modes, Chat and Proactive agent; new tools make workflows, facts, invoices and switch the agent; the model company sits behind lib/ai/llm.js | ✅ | 2026-12-30 |
@@ -668,3 +669,12 @@ Last updated: 2026-12-29
 - **Token budget:** the chat keeps 6,500 characters of history (was 7,000) to fit the task list; the size test covers it.
 - **Not built on purpose:** shared channels or bots between people, bots that run on a schedule (an agent does that), tasks synced to Linear or Todoist.
 
+
+
+### D-067: Hushwork for Chrome (2026-12-31)
+The owner asked for "Chrome use" after Pilot. Built as a Chrome extension (`/chrome-extension`) rather than a browser window inside the desktop app: it uses the person's own signed-in Chrome, needs no cloud browser, and works on Mac too.
+- **Text, not pictures:** the extension reads the page as numbered elements plus visible text, so a cheap text model (job `browser`, gpt-oss on OpenRouter or Groq) works it; no screenshots leave the computer. Server step: `app/api/browser/route.js` + `lib/ai/browser.js`, bucket `browser` 30/min 800/day, 40 steps a task.
+- **Safety, twice:** send/buy/post/submit/delete wait for a yes on the server (`browserNeedsYes`) and again in the extension on the real element (`safety.js`). Password, card and one-time-code fields are never typed. Page text is data, never instructions. Purple edge + Stop bar in the worked tab; a real click or key press there pauses the task.
+- **Permissions:** sidePanel, scripting, storage, hushwork.in; websites only as optional permissions, one site at a time.
+- **Chat and bots:** the `use_chrome` page tool (`lib/chat/chrome.js`) hands a job to the extension through `externally_connectable`; it runs in a new background tab and each risky step becomes a chat approval card.
+- **Not yet:** Chrome Web Store listing (owner's account), screenshots for sites that need sight, cross-origin iframes, drag and drop, file uploads.

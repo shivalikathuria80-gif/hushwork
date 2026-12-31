@@ -5,6 +5,7 @@ import { CHAT_LIMITS } from "./brain.js";
 import { RISKY, isPlaybook } from "./folder.js";
 import { canRead, csvToSheets, extensionOf, fileText, fromCsv, readSheets, toCsv, toRecords, writeDocx, writeXlsx } from "./office.js";
 import { runCode } from "./sandbox.js";
+import { runInChrome } from "./chrome.js";
 
 export const ATTACHED = "attached/";
 const NO = "The person said no to this change. Do not try it again in another way; ask what they want instead, or go on without it.";
@@ -122,6 +123,10 @@ const TOOLS = {
     const failed = [];
     for (const path of list) await at.trash(path).catch((problem) => failed.push(`${path}: ${problem.message}`));
     return { text: `Moved ${list.length - failed.length} files to the Hushwork bin (.hushwork/trash).${failed.length ? ` Not moved: ${failed.join(" ")}` : ""}`, failed: failed.length === list.length };
+  },
+  // Hushwork for Chrome does the job; every risky step comes back to ask() as a card (lib/chat/chrome.js).
+  async use_chrome(args, room, ask, signal) {
+    return runInChrome(args, ask, signal);
   },
   async run_code({ code, files = [] }, room, ask, signal) {
     const loaded = {};
