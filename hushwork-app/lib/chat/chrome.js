@@ -43,7 +43,8 @@ export async function findChrome() {
 const host = (url) => { try { return new URL(url).host; } catch { return ""; } };
 
 // One job in Chrome. `ask(card)` shows the chat's approval card and resolves true or false. Returns { text } for the AI.
-export async function runInChrome({ task, url }, ask, signal) {
+// `onState(run)`, when given, hears every update of the job (the Computer use page draws its steps from it).
+export async function runInChrome({ task, url }, ask, signal, onState) {
   const words = String(task ?? "").trim();
   if (!words) return { text: "Say what to do in Chrome.", failed: true };
   const port = await findChrome();
@@ -67,6 +68,7 @@ export async function runInChrome({ task, url }, ask, signal) {
       }
       if (message?.type !== "state" || !message.run || message.run.id !== runId) return;
       const run = message.run;
+      try { onState?.(run); } catch { /* a drawing problem must not stop the job */ }
       const where = run.tab?.url ? `${run.tab.title || host(run.tab.url)} (${host(run.tab.url)})` : "a new tab";
       if (run.status === "done") finish({ text: `Done in Chrome (${where}).\n${run.result}\n\nSteps:\n${steps(run)}` });
       else if (run.status === "failed") finish({ text: `The Chrome job stopped: ${run.error}\nSteps so far:\n${steps(run)}`, failed: true });

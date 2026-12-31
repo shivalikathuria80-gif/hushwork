@@ -7,6 +7,7 @@
 
 export const PAGES = [
   { id: "page:home", title: "Chat", hint: "Give Hushwork a whole job, in your folder and apps", icon: "Sparkles", href: "/app", words: "home start ask folder files" },
+  { id: "page:computer", title: "Computer use", hint: "Pilot on your screen and Hushwork for Chrome, with Chrome agents", icon: "Mouse", href: "/app/computer", words: "pilot chrome browser extension screen mouse keyboard skydive computer use windows desktop agents click type" },
   { id: "page:workflows", title: "Workflows", hint: "Jobs you saved to run again", icon: "Workflow", href: "/app/workflows", words: "drafts saved home" },
   { id: "page:get-paid", title: "Get paid", hint: "Who owes you, and the next reminder to approve", icon: "Receipt", href: "/app/get-paid", words: "invoice invoices overdue late unpaid client owes money payment reminder chase" },
   { id: "page:agents", title: "Agents", hint: "Agents that run on a schedule", icon: "Bot", href: "/app/agents", words: "schedule automate" },

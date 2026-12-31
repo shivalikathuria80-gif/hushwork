@@ -4,11 +4,12 @@ Pilot looks at your Windows screen and does a task with the mouse and keyboard, 
 
 ## Open Pilot
 
-Pilot is part of the Hushwork app for Windows. Download it from the chat page (**Get the Windows app**), open it and sign in. Then do one of these:
+Pilot is part of the Hushwork app for Windows. Download it from **Computer use** in the sidebar (**Download for Windows**), open it and sign in. Then do one of these:
 
 - Press **Ctrl+Alt+H** anywhere in Windows.
 - Click the Hushwork icon by the clock. Right-click it for **Open Pilot**.
 - Press **Pilot: use my screen** at the top of the sidebar in the app.
+- Open **Computer use** in the sidebar, choose **On my screen**, write the task and press **Start Pilot**. The task goes straight to the bar and starts.
 
 If another program already uses Ctrl+Alt+H, the app takes Ctrl+Shift+Alt+H, then Ctrl+Alt+P. When the app starts, a note by the clock tells you which shortcut it got. Pilot does not use Ctrl+Alt+Space, because the Claude app uses that shortcut.
 

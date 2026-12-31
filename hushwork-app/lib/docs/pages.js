@@ -13,6 +13,7 @@ export const DOC_GROUPS = [
     title: "Using Hushwork",
     pages: [
       { slug: "chat", title: "The chat: give it a whole job" },
+      { slug: "computer-use", title: "Computer use: Pilot and Chrome in one place" },
       { slug: "pilot", title: "Pilot: Hushwork uses your screen" },
       { slug: "chrome", title: "Hushwork for Chrome" },
       { slug: "get-paid", title: "Get paid: late invoices and reminders" },

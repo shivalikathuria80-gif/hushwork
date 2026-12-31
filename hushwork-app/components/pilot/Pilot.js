@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../icons";
+import { PILOT_HANDOFF_KEY, readHandoff } from "@/lib/computer-agents";
 
 // Hushwork Pilot: the bar at the top of the screen in the Hushwork app for Windows (Ctrl+Alt+H, the tray icon or "Pilot" in the sidebar).
 // The person types a task; Pilot looks at the screen, decides ONE step (app/api/pilot/route.js), and the Windows app does it with its own
@@ -101,23 +102,23 @@ export default function Pilot() {
     setPhase(phaseName);
   });
 
-  const run = async (event, again) => {
+  const run = async (event, again, how = mode) => {
     event?.preventDefault();
     const job = (again ?? task).trim();
     if (!job || now.current.running) return; // one task at a time, however fast Enter is pressed
     now.current.running = true;
     now.current.stopped = false;
-    try { await loop(job); } finally { now.current.running = false; }
+    try { await loop(job, how); } finally { now.current.running = false; }
   };
 
-  const loop = async (job) => {
+  const loop = async (job, how) => {
     const history = [];
     let note = "";
     setSteps([]);
     setOpen(false);
     setSay("Looking at your screen");
     setPhase("thinking");
-    const arm = () => (mode === "do" ? native("arm") : Promise.resolve());
+    const arm = () => (how === "do" ? native("arm") : Promise.resolve());
     const add = (action, result) => { history.push({ action, result }); setSteps((list) => [...list, { action, result }]); };
     const fail = (words) => { native("disarm"); native("clear"); setSay(words); setPhase("error"); };
     await arm();
@@ -129,7 +130,7 @@ export default function Pilot() {
       if (!shot.ok) return fail(`Pilot could not see the screen (${shot.error}).`);
       let data;
       try {
-        const response = await fetch("/api/pilot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task: job, mode, history, note, screen: { image: shot.image, width: shot.width, height: shot.height, elements: shot.elements, window: shot.window, app: shot.app } }) });
+        const response = await fetch("/api/pilot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task: job, mode: how, history, note, screen: { image: shot.image, width: shot.width, height: shot.height, elements: shot.elements, window: shot.window, app: shot.app } }) });
         data = await response.json().catch(() => ({ error: "The server's answer could not be read." }));
       } catch {
         data = { error: "No internet connection." };
@@ -159,7 +160,7 @@ export default function Pilot() {
       if (action.action === "wait") { add(action, "waited"); await sleep(action.seconds * 1000); continue; }
       const done = await native("act", { action });
       if (now.current.stopped) return;
-      if (action.action === "point" && mode === "show") {
+      if (action.action === "point" && how === "show") {
         const went = await waitFor({ kind: "turn", text: action.say || "Use the highlighted spot." }, "turn");
         native("clear");
         if (went === null) return;
@@ -184,6 +185,27 @@ export default function Pilot() {
     }
     fail(`That took ${STEPS} steps, so Pilot stopped. Try a smaller task.`);
   };
+
+  // A task handed over from the Computer use page (/app/computer) in the main window: same browser profile, so the write reaches this
+  // page as a "storage" event, or is waiting in localStorage when the bar loads for the first time. It is used once, then removed.
+  const runNow = useRef(null);
+  useEffect(() => { runNow.current = run; });
+  useEffect(() => {
+    if (!bridge) return undefined;
+    const take = () => {
+      const handed = readHandoff(window.localStorage.getItem(PILOT_HANDOFF_KEY));
+      if (!handed) return;
+      window.localStorage.removeItem(PILOT_HANDOFF_KEY);
+      if (now.current.running) return;
+      setTask(handed.task);
+      setMode(handed.mode);
+      runNow.current(null, handed.task, handed.mode);
+    };
+    const heard = (event) => { if (event.key === PILOT_HANDOFF_KEY && event.newValue) take(); };
+    take();
+    window.addEventListener("storage", heard);
+    return () => window.removeEventListener("storage", heard);
+  }, [bridge]);
 
   const answerCard = (value) => now.current.resolve?.(value);
   const busy = ["thinking", "acting", "yes", "ask", "turn"].includes(phase);

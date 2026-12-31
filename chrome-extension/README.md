@@ -27,3 +27,11 @@ chrome://extensions > Developer mode on > Load unpacked > choose this folder. Th
 2. Remove the `"key"` line from `manifest.json` in a copy of this folder, zip the folder's contents, and upload the zip as a new item.
 3. Listing: name, the description from `manifest.json`, the 128 px icon, at least one 1280x800 screenshot, privacy policy https://hushwork.in/privacy. Single purpose: "Lets the user's Hushwork assistant carry out tasks they ask for on web pages, with their approval for every consequential step." Explain each permission (sidePanel: the task panel; scripting: read and act on the page the user is working on; storage: settings; host permissions: only sites the user allows, asked at run time). Data: website content is sent to Hushwork's AI service for the task and not kept.
 4. When the store gives the item its own id, add it on Vercel as `NEXT_PUBLIC_CHROME_EXTENSION_IDS=<id>` and redeploy, so the chat can reach the published extension too.
+
+## Download zip for the web app
+
+The **Computer use** page (/app/computer) offers `hushwork-app/public/download/hushwork-chrome.zip`. After changing this folder, rebuild it from the repository root:
+
+```
+rm -rf /tmp/hw-zip && mkdir -p /tmp/hw-zip/hushwork-chrome && cp -r chrome-extension/* /tmp/hw-zip/hushwork-chrome/ && (cd /tmp/hw-zip && zip -qr - hushwork-chrome) > hushwork-app/public/download/hushwork-chrome.zip
+```

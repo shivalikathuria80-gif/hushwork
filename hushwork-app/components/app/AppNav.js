@@ -93,6 +93,7 @@ export default function AppNav({ userBadge }) {
           <PilotButton onOpen={close} />
           {/* Make: home (your workflows), agents, templates. Run: what they did and the apps they can use. The Builder is a page of its own too. */}
           <NavLink href="/app" icon="Sparkles" onNavigate={close} exact>Chat</NavLink>
+          <NavLink href="/app/computer" icon="Mouse" onNavigate={close}>Computer use</NavLink>
           <NavLink href="/app/workflows" icon="Workflow" onNavigate={close}>Workflows</NavLink>
           <NavLink href="/app/get-paid" icon="Receipt" onNavigate={close}>Get paid</NavLink>
           <NavLink href="/app/agents" icon="Bot" onNavigate={close}>Agents</NavLink>

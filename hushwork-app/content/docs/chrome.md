@@ -17,12 +17,16 @@ Use it for sites Hushwork has no connection for yet, such as a shop's admin page
 
 Until it is in the Chrome Web Store, add it like this (about a minute):
 
-1. Download the Hushwork repository from GitHub, or use your copy of it, and find the **chrome-extension** folder.
+1. In Hushwork, open **Computer use** in the sidebar and press **Download the extension**. Unzip the file.
 2. In Chrome, open **chrome://extensions**.
 3. Turn on **Developer mode** (top right).
-4. Press **Load unpacked** and choose the **chrome-extension** folder.
+4. Press **Load unpacked** and choose the unzipped **hushwork-chrome** folder.
 5. Click the puzzle piece in Chrome's toolbar and pin **Hushwork for Chrome**.
-6. Make sure you are signed in to Hushwork at hushwork.in in the same Chrome.
+6. Make sure you are signed in to Hushwork at hushwork.in in the same Chrome, then reload **Computer use**. It shows **Connected**.
+
+## Use it from Computer use
+
+Open **Computer use**, choose **In Chrome**, write the task (and, if you like, the address to start on) and press **Start in Chrome**. Or pick one of the **Chrome agents** there, fill in a line or two and press **Run in Chrome**. Steps appear on the page, and steps that need your OK show **Allow this step**. See [Computer use](/docs/computer-use).
 
 ## Use it from the panel
 
