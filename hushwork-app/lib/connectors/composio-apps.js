@@ -70,6 +70,83 @@ export const COMPOSIO_APPS = [
   // the entry exists to hold the sign-in for the create action. It cannot be a `lookupOf` another app: Composio keeps one sign-in per toolkit, and a lookupOf has no Connect button.
   { id: "gslides", name: "Google Slides (create)", toolkit: "googleslides", tool: null, noLookup: true, what: "nothing (it only creates)", about: "Creates a new presentation when you approve it." },
   { id: "gdrivewrite", name: "Google Drive (folders)", toolkit: "googledrive", tool: "GOOGLEDRIVE_GET_ABOUT", what: "your Drive details (your name and how much space is used)", about: "Creates a new Drive folder when you approve it." },
+  // ---- The wider catalog (added 2026-12-31). Tool names checked one by one against docs.composio.dev/toolkits/<toolkit>.md on 2026-12-31: each is a read
+  // that needs nothing typed. `auth: "key"` marks an app that only signs in with the person's own API key: the key is typed on Composio's own Connect page
+  // (Hushwork never sees it, see ensureAuthConfig in composio.js). Every other app here has Composio's ready-made sign-in (managed OAuth).
+  // Files and storage
+  { id: "dropbox", name: "Dropbox", toolkit: "dropbox", tool: "DROPBOX_LIST_FILES_IN_FOLDER", what: "the files and folders at the top of your Dropbox", about: "Reads your Dropbox file names, and creates a folder when you approve it." },
+  { id: "box", name: "Box", toolkit: "box", tool: "BOX_LIST_RECENTLY_ACCESSED_ITEMS", what: "the files you opened lately", about: "Reads the Box files you opened lately." },
+  { id: "onedrive", name: "OneDrive", toolkit: "one_drive", tool: "ONE_DRIVE_ONEDRIVE_LIST_ITEMS", what: "the files and folders at the top of your OneDrive", about: "Reads your OneDrive file names." },
+  { id: "sharepoint", name: "SharePoint", toolkit: "share_point", tool: "SHARE_POINT_LIST_SITES", what: "the SharePoint sites you can open", about: "Lists your SharePoint sites." },
+  { id: "excel", name: "Microsoft Excel", toolkit: "excel", tool: "EXCEL_LIST_FILES", what: "the files in your OneDrive, workbooks included", about: "Lists your Excel workbooks." },
+  // Docs and knowledge
+  { id: "confluence", name: "Confluence", toolkit: "confluence", tool: "CONFLUENCE_GET_PAGES", what: "your latest Confluence pages", about: "Reads your Confluence pages, and creates a page when you approve it." },
+  { id: "coda", name: "Coda", toolkit: "coda", tool: "CODA_LIST_AVAILABLE_DOCS", auth: "key", what: "your Coda docs", about: "Lists your Coda docs." },
+  // Tasks and projects
+  { id: "asana", name: "Asana", toolkit: "asana", tool: "ASANA_GET_MULTIPLE_WORKSPACES", what: "your workspaces", about: "Lists your Asana workspaces." },
+  { id: "clickup", name: "ClickUp", toolkit: "clickup", tool: "CLICKUP_GET_AUTHORIZED_TEAMS_WORKSPACES", what: "your workspaces", about: "Lists your ClickUp workspaces, and adds a task when you approve it." },
+  { id: "monday", name: "monday.com", toolkit: "monday", tool: "MONDAY_BOARDS", what: "your boards", about: "Reads your monday.com boards, and adds an item when you approve it." },
+  { id: "basecamp", name: "Basecamp", toolkit: "basecamp", tool: "BASECAMP_GET_PROJECTS", what: "your projects", about: "Lists your Basecamp projects." },
+  { id: "wrike", name: "Wrike", toolkit: "wrike", tool: "WRIKE_FETCH_ALL_TASKS", what: "your tasks", about: "Reads your Wrike tasks." },
+  { id: "mstodo", name: "Microsoft To Do", toolkit: "microsoft_todo", tool: "MICROSOFT_TODO_LIST_TASK_LISTS", what: "your task lists", about: "Lists your To Do lists, and adds a task when you approve it." },
+  { id: "ticktick", name: "TickTick", toolkit: "ticktick", tool: "TICKTICK_LIST_ALL_TASKS", what: "your open tasks", about: "Reads your open TickTick tasks, and adds a task when you approve it." },
+  { id: "productboard", name: "Productboard", toolkit: "productboard", tool: "PRODUCTBOARD_LIST_NOTES_V2", what: "your latest notes (customer feedback)", about: "Reads your Productboard notes." },
+  // Talking
+  { id: "teams", name: "Microsoft Teams", toolkit: "microsoft_teams", tool: "MICROSOFT_TEAMS_CHATS_GET_ALL_CHATS", what: "your chats", about: "Lists your Teams chats, and sends a note to yourself when you approve it." },
+  { id: "discord", name: "Discord", toolkit: "discord", tool: "DISCORD_LIST_MY_GUILDS", what: "the servers you are in", about: "Lists your Discord servers." },
+  { id: "telegram", name: "Telegram (bot)", toolkit: "telegram", tool: "TELEGRAM_GET_ME", auth: "key", what: "your bot's name", about: "Sends a message from your Telegram bot when you approve it. You paste the bot token on Composio's page." },
+  { id: "whatsapp", name: "WhatsApp Business", toolkit: "whatsapp", tool: "WHATSAPP_GET_PHONE_NUMBERS", what: "your business phone numbers", about: "Lists your WhatsApp Business numbers." },
+  // Email and meetings
+  { id: "outlook", name: "Outlook", toolkit: "outlook", tool: "OUTLOOK_LIST_MESSAGES", what: "your newest emails", about: "Reads your newest Outlook emails, and sends an email when you approve it." },
+  { id: "zoom", name: "Zoom", toolkit: "zoom", tool: "ZOOM_LIST_USERS", what: "the people on your Zoom account", about: "Lists the people on your Zoom account." },
+  { id: "googlemeet", name: "Google Meet", toolkit: "googlemeet", tool: "GOOGLEMEET_LIST_CONFERENCE_RECORDS", what: "your past meetings", about: "Lists your past Google Meet calls." },
+  { id: "calendly", name: "Calendly", toolkit: "calendly", tool: "CALENDLY_LIST_SCHEDULED_EVENTS", what: "your booked meetings", about: "Reads your Calendly bookings." },
+  { id: "cal", name: "Cal.com", toolkit: "cal", tool: "CAL_FETCH_ALL_BOOKINGS", what: "your bookings", about: "Reads your Cal.com bookings." },
+  { id: "gong", name: "Gong", toolkit: "gong", tool: "GONG_RETRIEVE_FILTERED_CALL_DETAILS", what: "your recorded calls", about: "Reads your Gong call details." },
+  // Customers and sales
+  { id: "salesforce", name: "Salesforce", toolkit: "salesforce", tool: "SALESFORCE_LIST_OPPORTUNITIES", what: "your opportunities", about: "Reads your Salesforce opportunities." },
+  { id: "pipedrive", name: "Pipedrive", toolkit: "pipedrive", tool: "PIPEDRIVE_GET_ALL_DEALS", what: "your deals", about: "Reads your Pipedrive deals." },
+  { id: "attio", name: "Attio", toolkit: "attio", tool: "ATTIO_LIST_DEAL_RECORDS", what: "your deals", about: "Reads your Attio deals." },
+  { id: "zoho", name: "Zoho CRM", toolkit: "zoho", tool: "ZOHO_LIST_DEALS", what: "your deals", about: "Reads your Zoho CRM deals." },
+  { id: "close", name: "Close", toolkit: "close", tool: "CLOSE_LIST_LEADS", auth: "key", what: "your leads", about: "Reads your Close leads." },
+  // Support
+  { id: "zendesk", name: "Zendesk", toolkit: "zendesk", tool: "ZENDESK_LIST_ZENDESK_TICKETS", what: "your tickets", about: "Reads your Zendesk tickets." },
+  { id: "intercom", name: "Intercom", toolkit: "intercom", tool: "INTERCOM_LIST_CONVERSATIONS", what: "your conversations", about: "Reads your Intercom conversations." },
+  { id: "freshdesk", name: "Freshdesk", toolkit: "freshdesk", tool: "FRESHDESK_GET_TICKETS", auth: "key", what: "your tickets", about: "Reads your Freshdesk tickets." },
+  // Money
+  { id: "quickbooks", name: "QuickBooks", toolkit: "quickbooks", tool: "QUICKBOOKS_LIST_INVOICES", what: "your invoices", about: "Reads your QuickBooks invoices." },
+  { id: "square", name: "Square", toolkit: "square", tool: "SQUARE_LIST_PAYMENTS", what: "your latest payments", about: "Reads your latest Square payments." },
+  { id: "harvest", name: "Harvest", toolkit: "harvest", tool: "HARVEST_LIST_TIME_ENTRIES", what: "your tracked time", about: "Reads your Harvest time entries." },
+  // Design and forms
+  { id: "figma", name: "Figma", toolkit: "figma", tool: "FIGMA_GET_CURRENT_USER", what: "your Figma account", about: "Connects your Figma account." },
+  { id: "canva", name: "Canva", toolkit: "canva", tool: "CANVA_LIST_USER_DESIGNS", what: "your designs", about: "Lists your Canva designs." },
+  { id: "miro", name: "Miro", toolkit: "miro", tool: "MIRO_GET_BOARDS2", what: "your boards", about: "Lists your Miro boards." },
+  { id: "typeform", name: "Typeform", toolkit: "typeform", tool: "TYPEFORM_LIST_FORMS", what: "your forms", about: "Lists your Typeform forms." },
+  { id: "eventbrite", name: "Eventbrite", toolkit: "eventbrite", tool: "EVENTBRITE_LIST_USER_ORGANIZATIONS", what: "your organizations", about: "Lists your Eventbrite organizations." },
+  // Social and video
+  { id: "youtube", name: "YouTube", toolkit: "youtube", tool: "YOUTUBE_LIST_USER_PLAYLISTS", what: "your playlists", about: "Lists your YouTube playlists." },
+  { id: "instagram", name: "Instagram", toolkit: "instagram", tool: "INSTAGRAM_GET_USER_INFO", what: "your account and its numbers", about: "Reads your Instagram business account details." },
+  { id: "facebook", name: "Facebook Pages", toolkit: "facebook", tool: "FACEBOOK_LIST_MANAGED_PAGES", what: "the Pages you manage", about: "Lists the Facebook Pages you manage." },
+  { id: "linkedin", name: "LinkedIn", toolkit: "linkedin", tool: "LINKEDIN_GET_MY_INFO", what: "your profile", about: "Reads your LinkedIn profile." },
+  { id: "reddit", name: "Reddit", toolkit: "reddit", tool: "REDDIT_LIST_INBOX_MESSAGES", what: "your inbox", about: "Reads your Reddit inbox." },
+  { id: "googleanalytics", name: "Google Analytics", toolkit: "google_analytics", tool: "GOOGLE_ANALYTICS_LIST_ACCOUNT_SUMMARIES", what: "your accounts and properties", about: "Lists your Google Analytics properties." },
+  { id: "posthog", name: "PostHog", toolkit: "posthog", tool: "POSTHOG_LIST_ALL_PROJECTS_ACROSS_ORGANIZATIONS", auth: "key", what: "your projects", about: "Lists your PostHog projects." },
+  { id: "sendgrid", name: "SendGrid", toolkit: "sendgrid", tool: "SENDGRID_RETRIEVE_ALL_LISTS", auth: "key", what: "your contact lists", about: "Lists your SendGrid contact lists." },
+  // Code
+  { id: "gitlab", name: "GitLab", toolkit: "gitlab", tool: "GITLAB_GET_PROJECTS", what: "your projects", about: "Lists your GitLab projects." },
+  { id: "bitbucket", name: "Bitbucket", toolkit: "bitbucket", tool: "BITBUCKET_LIST_WORKSPACES", what: "your workspaces", about: "Lists your Bitbucket workspaces." },
+  { id: "supabase", name: "Supabase", toolkit: "supabase", tool: "SUPABASE_LIST_ALL_PROJECTS", what: "your projects", about: "Lists your Supabase projects." },
+  // AI voices and video
+  { id: "elevenlabs", name: "ElevenLabs", toolkit: "elevenlabs", tool: "ELEVENLABS_GET_VOICES", auth: "key", what: "your voices", about: "Lists your ElevenLabs voices." },
+  { id: "heygen", name: "HeyGen", toolkit: "heygen", tool: "HEYGEN_LIST_VIDEOS", auth: "key", what: "your videos", about: "Lists your HeyGen videos." },
+  // Popular apps Composio cannot lend a sign-in for yet (no ready-made sign-in at Composio, checked 2026-12-31): shown so people know they are coming.
+  { id: "shopify", name: "Shopify", toolkit: "shopify", tool: "SHOPIFY_GET_APP", what: "your shop", about: "Reads your Shopify shop.", unavailable: "Shopify needs its own developer app set up by hand. Not available yet." },
+  { id: "twitter", name: "X (Twitter)", toolkit: "twitter", tool: "TWITTER_GET_RECENT_DM_EVENTS", what: "your messages", about: "Reads your X messages.", unavailable: "X needs its own paid developer app set up by hand. Not available yet." },
+  { id: "spotify", name: "Spotify", toolkit: "spotify", tool: "SPOTIFY_GET_CURRENT_USER_S_PLAYLISTS", what: "your playlists", about: "Lists your Spotify playlists.", unavailable: "Spotify needs its own developer app set up by hand. Not available yet." },
+  { id: "docusign", name: "DocuSign", toolkit: "docusign", tool: "DOCUSIGN_GET_GROUPS_INFORMATION_FOR_ACCOUNT", what: "your account", about: "Reads your DocuSign account.", unavailable: "DocuSign needs its own developer app set up by hand. Not available yet." },
+  { id: "smartsheet", name: "Smartsheet", toolkit: "smartsheet", tool: "SMARTSHEET_LIST_HOME_CONTENTS", what: "your sheets", about: "Lists your Smartsheet sheets.", unavailable: "Smartsheet needs its own developer app set up by hand. Not available yet." },
+  { id: "webflow", name: "Webflow", toolkit: "webflow", tool: "WEBFLOW_LIST_WEBFLOW_SITES", what: "your sites", about: "Lists your Webflow sites.", unavailable: "Webflow needs its own developer app set up by hand. Not available yet." },
+  { id: "klaviyo", name: "Klaviyo", toolkit: "klaviyo", tool: "KLAVIYO_GET_CAMPAIGNS", what: "your campaigns", about: "Lists your Klaviyo campaigns.", unavailable: "Klaviyo needs its own developer app set up by hand. Not available yet." },
 ];
 
 // The step's address box for an app lookup: "stripe", or "slackmessages:general" for a lookup that needs one typed thing. Returns { app, input } or null

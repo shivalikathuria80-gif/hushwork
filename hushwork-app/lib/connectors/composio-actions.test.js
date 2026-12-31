@@ -514,3 +514,42 @@ test("a calendar event: the calendar's own time zone is read first and sent with
   const noZone = async (url, init) => ({ ok: true, status: 200, json: async () => ({ successful: true, data: { calendars: [] } }) });
   assert.deepEqual(await runActionTool({ key: "k", userId: "u", action: event, values: { target: "2026-11-09 09:00", title: "Test", details: "" }, fetchImpl: noZone }), { ok: false, error: NO_ZONE });
 });
+
+test("an app that signs in with the person's own API key gets a blueprint with NO key in it: Composio's page asks for the key, Hushwork never holds one", async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : undefined });
+    if (init.method === "GET") return json({ items: [{ id: "ac_managed", toolkit: { slug: "elevenlabs" }, is_composio_managed: true, status: "ENABLED", restrict_to_following_tools: ["ELEVENLABS_GET_VOICES"] }] });
+    return json({ auth_config: { id: "ac_key" } }, 201);
+  };
+  const app = findComposioApp("elevenlabs");
+  assert.equal(app.auth, "key");
+  assert.deepEqual(await ensureAuthConfig({ key: "k", app, fetchImpl }), { id: "ac_key" }, "a managed blueprint is never reused for a key app");
+  assert.match(calls[0].url, /is_composio_managed=false/);
+  assert.deepEqual(calls[1].body.auth_config, { type: "use_custom_auth", authScheme: "API_KEY", credentials: {}, restrict_to_following_tools: ["ELEVENLABS_GET_VOICES"] });
+  // and a normal app still asks for Composio's ready-made sign-in
+  const plain = [];
+  await ensureAuthConfig({ key: "k", app: findComposioApp("dropbox"), fetchImpl: async (url, init) => { plain.push({ url, body: init.body ? JSON.parse(init.body) : undefined }); return init.method === "GET" ? json({ items: [] }) : json({ auth_config: { id: "ac_d" } }, 201); } });
+  assert.match(plain[0].url, /is_composio_managed=true/);
+  assert.equal(plain[1].body.auth_config.type, "use_composio_managed_auth");
+  assert.deepEqual(plain[1].body.auth_config.restrict_to_following_tools, ["DROPBOX_LIST_FILES_IN_FOLDER", "DROPBOX_CREATE_FOLDER"]);
+});
+
+test("the wider catalog's actions: each place is checked, and what is sent is only the step's own words", () => {
+  const inputs = (names, required = []) => ({ names: new Set(names), required: new Set(required) });
+  const jira = findAction("jira_issue");
+  assert.ok(checkTarget(jira, "PROJ").value && checkTarget(jira, "proj").error && checkTarget(jira, "PROJ-1").error);
+  assert.deepEqual(buildArguments(jira, { target: "PROJ", title: "Fix it", details: "" }, inputs(["project_key", "summary", "description", "issue_type"], ["project_key", "summary", "issue_type"])).arguments, { project_key: "PROJ", summary: "Fix it", issue_type: "Task" });
+  const page = findAction("confluence_page");
+  const body = buildArguments(page, { target: "DOCS", title: "Notes", details: "Hi <script>x</script>\n\n& bye" }, inputs(["spaceId", "title", "body"], ["spaceId", "title"])).arguments.body;
+  assert.deepEqual(body, { representation: "storage", value: "<p>Hi &lt;script&gt;x&lt;/script&gt;</p><p>&amp; bye</p>" }, "words become escaped paragraphs, never markup");
+  const folder = findAction("dropbox_folder");
+  assert.equal(checkTarget(folder, "").value, "");
+  assert.ok(checkTarget(folder, "Clients").error && checkTarget(folder, "/a/../b:c").error);
+  assert.deepEqual(buildArguments(folder, { target: "", title: "May / June", details: "" }, inputs(["path"], ["path"])).arguments, { path: "/May - June" });
+  const trello = findAction("trello_card");
+  assert.ok(checkTarget(trello, "0123456789abcdef01234567").value && checkTarget(trello, "board").error);
+  const telegram = findAction("telegram_message");
+  assert.ok(checkTarget(telegram, "-1001234").value && checkTarget(telegram, "@my_channel").value && checkTarget(telegram, "@x").error);
+  for (const action of COMPOSIO_ACTIONS) assert.ok(findComposioApp(action.app), `${action.id} belongs to a listed app`);
+});

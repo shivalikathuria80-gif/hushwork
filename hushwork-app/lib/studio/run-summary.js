@@ -15,6 +15,10 @@ const DID = {
   calendar_event: ["added", "calendar event", "calendar events"], notion_page: ["created", "Notion page", "Notion pages"], todoist_task: ["added", "Todoist task", "Todoist tasks"],
   gmail_draft: ["saved", "Gmail draft", "Gmail drafts"], sheet_create: ["created", "Google Sheet", "Google Sheets"], slides_create: ["created", "Google Slides presentation", "Google Slides presentations"],
   doc_create: ["created", "Google Doc", "Google Docs"], drive_folder_create: ["created", "Google Drive folder", "Google Drive folders"],
+  jira_issue: ["created", "Jira issue", "Jira issues"], confluence_page: ["created", "Confluence page", "Confluence pages"], clickup_task: ["added", "ClickUp task", "ClickUp tasks"],
+  trello_card: ["added", "Trello card", "Trello cards"], monday_item: ["added", "monday.com item", "monday.com items"], mstodo_task: ["added", "To Do task", "To Do tasks"],
+  ticktick_task: ["added", "TickTick task", "TickTick tasks"], outlook_email: ["sent", "Outlook email", "Outlook emails"], teams_note: ["sent", "Teams note", "Teams notes"],
+  telegram_message: ["sent", "Telegram message", "Telegram messages"], dropbox_folder: ["created", "Dropbox folder", "Dropbox folders"],
 };
 const DID_OTHER = { issue: ["created", "Linear task", "Linear tasks"], row: ["added", "Google Sheet row", "Google Sheet rows"] };
 

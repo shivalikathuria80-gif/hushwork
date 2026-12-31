@@ -116,14 +116,20 @@ const sameTools = (list, wanted) => Array.isArray(list) && list.length === wante
 // Returns { id } or { error }.
 export async function ensureAuthConfig({ key, app, fetchImpl }) {
   const allowed = allowedTools(app);
-  const found = await call(key, "GET", "/auth_configs", { query: { toolkit_slug: app.toolkit, is_composio_managed: "true", limit: 50 }, fetchImpl });
+  const managed = app.auth !== "key";
+  const found = await call(key, "GET", "/auth_configs", { query: { toolkit_slug: app.toolkit, is_composio_managed: String(managed), limit: 50 }, fetchImpl });
   if (found.error) return { error: found.error };
   const same = (Array.isArray(found.body?.items) ? found.body.items : []).find((item) =>
-    item?.toolkit?.slug === app.toolkit && item?.is_composio_managed === true && item?.status !== "DISABLED" && typeof item?.id === "string"
+    item?.toolkit?.slug === app.toolkit && item?.is_composio_managed === managed && item?.status !== "DISABLED" && typeof item?.id === "string"
     && sameTools(item.restrict_to_following_tools, allowed));
   if (same) return { id: same.id };
+  // An app that only signs in with an API key (`auth: "key"` in composio-apps.js) gets a blueprint with NO key in it (empty credentials): Composio's own
+  // Connect page then asks the person for their key, and keeps it. Hushwork never sees, stores or sends a key.
+  const blueprint = managed
+    ? { type: "use_composio_managed_auth", restrict_to_following_tools: allowed }
+    : { type: "use_custom_auth", authScheme: "API_KEY", credentials: {}, restrict_to_following_tools: allowed };
   const made = await call(key, "POST", "/auth_configs", {
-    body: { toolkit: { slug: app.toolkit }, auth_config: { type: "use_composio_managed_auth", restrict_to_following_tools: allowed } },
+    body: { toolkit: { slug: app.toolkit }, auth_config: blueprint },
     fetchImpl, notFound: COMPOSIO_FAILED.noSignIn,
   });
   if (made.error) return { error: made.error === COMPOSIO_FAILED.failed ? COMPOSIO_FAILED.noSignIn : made.error };

@@ -10,6 +10,9 @@
 import {
   siAirtable, siCloudflare, siGithub, siGoogle, siGoogletasks, siHubspot, siJira, siLinear,
   siMailchimp, siModelcontextprotocol, siNotion, siPagerduty, siSentry, siStripe, siTodoist, siTrello, siVercel, siXero,
+  siDropbox, siBox, siConfluence, siCoda, siAsana, siClickup, siBasecamp, siTicktick, siDiscord, siTelegram, siWhatsapp, siZoom, siGooglemeet, siCalendly,
+  siCaldotcom, siZoho, siZendesk, siIntercom, siQuickbooks, siSquare, siFigma, siMiro, siTypeform, siYoutube, siInstagram, siFacebook, siReddit,
+  siGoogleanalytics, siPosthog, siGitlab, siBitbucket, siSupabase, siElevenlabs, siShopify, siX, siSpotify, siWebflow,
 } from "simple-icons";
 
 // A drawn logo: a viewBox and a list of shapes. A shape is { d, fill } (a path), { rect: [x, y, width, height, radius], fill, stroke } or
@@ -97,6 +100,22 @@ ARTWORK.gslides = {
   ],
 };
 
+// A plain tile with the app's first letters, in the app's own colour, for apps that simple-icons has no logo for (Microsoft's apps, Salesforce, ...).
+const tile = (title, letters, fill) => ({
+  title, viewBox: "0 0 24 24",
+  shapes: [{ rect: [2, 2, 20, 20, 5], fill }, { text: letters, x: 12, y: letters.length > 1 ? 15.6 : 16.4, size: letters.length > 1 ? 9 : 12, fill: "#ffffff" }],
+});
+Object.assign(ARTWORK, {
+  onedrive: tile("OneDrive", "OD", "#0364B8"), sharepoint: tile("SharePoint", "S", "#038387"), excel: tile("Microsoft Excel", "X", "#107C41"),
+  teams: tile("Microsoft Teams", "T", "#5059C9"), outlook: tile("Outlook", "O", "#0F6CBD"), mstodo: tile("Microsoft To Do", "TD", "#2564CF"),
+  monday: tile("monday.com", "m", "#FF3D57"), wrike: tile("Wrike", "W", "#08CF65"), productboard: tile("Productboard", "P", "#0F1E3D"),
+  gong: tile("Gong", "G", "#8039DF"), salesforce: tile("Salesforce", "SF", "#00A1E0"), pipedrive: tile("Pipedrive", "P", "#1A1A1A"),
+  attio: tile("Attio", "A", "#1A1A1A"), close: tile("Close", "C", "#1A1A1A"), freshdesk: tile("Freshdesk", "F", "#25C16F"),
+  harvest: tile("Harvest", "H", "#FA5D00"), canva: tile("Canva", "C", "#00C4CC"), eventbrite: tile("Eventbrite", "E", "#F05537"),
+  linkedin: tile("LinkedIn", "in", "#0A66C2"), sendgrid: tile("SendGrid", "SG", "#1A82E2"), heygen: tile("HeyGen", "H", "#7559FF"),
+  docusign: tile("DocuSign", "D", "#4C00FF"), smartsheet: tile("Smartsheet", "S", "#0073EC"), klaviyo: tile("Klaviyo", "K", "#1A1A1A"),
+});
+
 export const LOGOS = {
   linear: siLinear,
   google: siGoogle,
@@ -116,6 +135,11 @@ export const LOGOS = {
   googletasks: siGoogletasks,
   trello: siTrello,
   mcp: siModelcontextprotocol,
+  dropbox: siDropbox, box: siBox, confluence: siConfluence, coda: siCoda, asana: siAsana, clickup: siClickup, basecamp: siBasecamp, ticktick: siTicktick,
+  discord: siDiscord, telegram: siTelegram, whatsapp: siWhatsapp, zoom: siZoom, googlemeet: siGooglemeet, calendly: siCalendly, cal: siCaldotcom,
+  zoho: siZoho, zendesk: siZendesk, intercom: siIntercom, quickbooks: siQuickbooks, square: siSquare, figma: siFigma, miro: siMiro, typeform: siTypeform,
+  youtube: siYoutube, instagram: siInstagram, facebook: siFacebook, reddit: siReddit, googleanalytics: siGoogleanalytics, posthog: siPosthog,
+  gitlab: siGitlab, bitbucket: siBitbucket, supabase: siSupabase, elevenlabs: siElevenlabs, shopify: siShopify, twitter: siX, spotify: siSpotify, webflow: siWebflow,
 };
 
 // What shows when an id has neither: a name from components/icons.js.

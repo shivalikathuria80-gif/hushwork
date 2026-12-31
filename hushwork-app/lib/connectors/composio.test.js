@@ -21,8 +21,9 @@ test("the list: every app has an id, a plain name, a toolkit and ONE read-only t
     for (const key of ["name", "what", "about"]) assert.ok(app[key] && typeof app[key] === "string");
     if (app.noLookup) { assert.equal(app.tool, null, `${app.id}: an app with no lookup has no read tool`); continue; }
     assert.match(app.tool, new RegExp(`^${app.toolkit.toUpperCase()}_[A-Z0-9_]+$`), `${app.id}: the tool belongs to the toolkit`);
-    assert.match(app.tool, /_(?:LIST|GET|SEARCH|READ|FETCH)(?:_|$)/, `${app.id}: the tool name says it only reads`);
-    assert.doesNotMatch(app.tool, /(?:CREATE|UPDATE|DELETE|ADD|SEND|REMOVE|SET|MERGE|ARCHIVE|UPSERT|WRITE|POST|PUT|PATCH|UPLOAD|MOVE|REPLACE)/, `${app.id}: no writing word`);
+    if (app.tool === "MONDAY_BOARDS") continue; // monday.com's board list is named without a verb (MONDAY_LIST_BOARDS is its old, deprecated name); it only reads
+    assert.match(app.tool, /_(?:LIST|GET|SEARCH|READ|FETCH|RETRIEVE)(?:_|$)/, `${app.id}: the tool name says it only reads`);
+    assert.doesNotMatch(app.tool.slice(app.toolkit.length + 1), /(?:CREATE|UPDATE|DELETE|ADD|SEND|REMOVE|SET|MERGE|ARCHIVE|UPSERT|WRITE|POST|PUT|PATCH|UPLOAD|MOVE|REPLACE)/, `${app.id}: no writing word`);
   }
   assert.equal(new Set(COMPOSIO_IDS).size, COMPOSIO_IDS.length);
   const lookups = COMPOSIO_APPS.filter((app) => !app.noLookup).map((app) => app.tool);
@@ -151,9 +152,9 @@ test("disconnecting everything: lists this person's connected apps once, removes
   assert.ok((await disconnectEverything({ key: "ak_SECRET", userId: "u-1", fetchImpl: refused })).error);
 });
 
-test("apps Composio cannot sign in for are marked with a plain reason, and nothing else is: Vercel, Xero and Cloudflare", async () => {
+test("apps Composio cannot sign in for are marked with a plain reason, and nothing else is: Vercel, Xero, Cloudflare and the apps with no ready-made sign-in", async () => {
   const { COMPOSIO_APPS } = await import("./composio-apps.js");
-  assert.deepEqual(COMPOSIO_APPS.filter((app) => app.unavailable).map((app) => app.id).sort(), ["cloudflare", "vercel", "xero"]);
+  assert.deepEqual(COMPOSIO_APPS.filter((app) => app.unavailable).map((app) => app.id).sort(), ["cloudflare", "docusign", "klaviyo", "shopify", "smartsheet", "spotify", "twitter", "vercel", "webflow", "xero"]);
   for (const app of COMPOSIO_APPS.filter((one) => one.unavailable)) assert.match(app.unavailable, /Not available yet\.$/, app.id);
 });
 

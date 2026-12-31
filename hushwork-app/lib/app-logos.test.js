@@ -26,7 +26,7 @@ test("every drawn shape is plain data: a path, a rectangle or a few digits; colo
     for (const shape of art.shapes) {
       if (shape.d) assert.match(shape.d, /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\- ]+$/, `${id}: path data only`);
       else if (shape.rect) assert.ok(shape.rect.length === 5 && shape.rect.every(Number.isFinite), id);
-      else assert.ok(typeof shape.text === "string" && /^[0-9]{1,3}$/.test(shape.text) && Number.isFinite(shape.x + shape.y + shape.size), `${id}: text is a few digits`);
+      else assert.ok(typeof shape.text === "string" && /^[0-9A-Za-z]{1,3}$/.test(shape.text) && Number.isFinite(shape.x + shape.y + shape.size), `${id}: text is a few digits or letters`);
       for (const colour of [shape.fill, shape.stroke].filter(Boolean)) assert.match(colour, /^(?:#[0-9a-fA-F]{6}|none)$/, id);
     }
   }

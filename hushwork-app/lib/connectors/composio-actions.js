@@ -193,7 +193,104 @@ export const COMPOSIO_ACTIONS = [
     done: (v) => `Created a Google Drive folder${v.target ? " inside the folder you named" : ""}`,
     labels: { target: "Inside folder (id)", title: "Folder name" },
   },
+  // ---- Actions for the wider catalog (added 2026-12-31). Input names checked against docs.composio.dev/toolkits/<toolkit>.md on 2026-12-31.
+  {
+    id: "jira_issue", app: "jira", name: "Create a Jira issue", tool: "JIRA_CREATE_ISSUE", needsTarget: true, example: "KEY",
+    target: { pattern: /^[A-Z][A-Z0-9_]{1,9}$/, hint: "Write the project key, the capital letters before the number in an issue such as PROJ-123 (here PROJ)." },
+    candidates: { project_key: ["project_key"], summary: ["summary"], description: ["description"], issue_type: ["issue_type"] },
+    // "Task" is the type every standard Jira project has. A project without it refuses the issue, and the person sees why.
+    meaning: (v) => ({ project_key: v.target, summary: v.title, description: v.details, issue_type: "Task" }),
+    done: (v) => `Created a Jira issue in ${v.target}`,
+    labels: { target: "Project key", title: "Summary", details: "Description" },
+  },
+  {
+    id: "confluence_page", app: "confluence", name: "Create a Confluence page", tool: "CONFLUENCE_CREATE_PAGE", needsTarget: true, example: "SPACE",
+    target: { pattern: /^(?:\d{1,20}|[A-Za-z0-9~]{1,255})$/, hint: "Write the space key (for example DOCS) or the space's number, as shown in the space's address." },
+    candidates: { spaceId: ["spaceId", "space_id"], title: ["title"], body: ["body"] },
+    meaning: (v) => ({ spaceId: v.target, title: v.title, body: v.details ? { representation: "storage", value: storageText(v.details) } : "" }),
+    done: (v) => `Created a Confluence page in ${v.target}`,
+    labels: { target: "Space", title: "Page title", details: "Text on the page" },
+  },
+  {
+    id: "clickup_task", app: "clickup", name: "Add a ClickUp task", tool: "CLICKUP_CREATE_TASK", needsTarget: true,
+    target: { pattern: /^\d{1,20}$/, hint: "Write the id of the ClickUp list (the number after /li/ in the list's address)." },
+    candidates: { list_id: ["list_id"], name: ["name"], description: ["description"] },
+    meaning: (v) => ({ list_id: v.target, name: v.title, description: v.details }),
+    done: () => "Added a ClickUp task",
+    labels: { target: "List id", title: "Task", details: "Description" },
+  },
+  {
+    id: "trello_card", app: "trello", name: "Add a Trello card", tool: "TRELLO_ADD_CARDS", needsTarget: true,
+    target: { pattern: /^[0-9a-fA-F]{24}$/, hint: "Write the id of the Trello list (24 letters and numbers). Open a card in that list, add .json to its address and copy idList." },
+    candidates: { idList: ["idList"], name: ["name"], desc: ["desc"] },
+    meaning: (v) => ({ idList: v.target, name: v.title, desc: v.details }),
+    done: () => "Added a Trello card",
+    labels: { target: "List id", title: "Card", details: "Description" },
+  },
+  {
+    id: "monday_item", app: "monday", name: "Add a monday.com item", tool: "MONDAY_CREATE_ITEM", needsTarget: true, noDetails: true,
+    target: { pattern: /^\d{1,20}$/, hint: "Write the board's number (the digits after /boards/ in its address)." },
+    candidates: { board_id: ["board_id"], item_name: ["item_name"] },
+    meaning: (v) => ({ board_id: v.target, item_name: v.title }),
+    done: () => "Added a monday.com item",
+    labels: { target: "Board", title: "Item" },
+  },
+  {
+    id: "mstodo_task", app: "mstodo", name: "Add a Microsoft To Do task", tool: "MICROSOFT_TODO_CREATE_TASK", needsTarget: true,
+    target: { pattern: /^[A-Za-z0-9=_-]{10,200}$/, hint: "Write the id of the To Do list (a lookup of Microsoft To Do lists it, with each list's id)." },
+    candidates: { list_id: ["list_id"], title: ["title"], body_content: ["body_content"] },
+    meaning: (v) => ({ list_id: v.target, title: v.title, body_content: v.details }),
+    done: () => "Added a Microsoft To Do task",
+    labels: { target: "List id", title: "Task", details: "Notes" },
+  },
+  {
+    id: "ticktick_task", app: "ticktick", name: "Add a TickTick task", tool: "TICKTICK_CREATE_TASK", needsTarget: false,
+    target: null,
+    candidates: { title: ["title"], content: ["content"] },
+    meaning: (v) => ({ title: v.title, content: v.details }),
+    done: () => "Added a TickTick task to your Inbox",
+    labels: { title: "Task", details: "Notes" },
+  },
+  {
+    id: "outlook_email", app: "outlook", name: "Send an email (Outlook)", tool: "OUTLOOK_SEND_EMAIL", needsTarget: true, selfAllowed: true,
+    target: { pattern: EMAIL_PATTERN, hint: "Write the email address it goes to, for example name@example.com, or {myEmail} for your own address." },
+    candidates: { to: ["to", "to_email"], subject: ["subject"], body: ["body"] },
+    meaning: (v) => ({ to: v.target, subject: v.title, body: v.details || v.title }),
+    done: (v) => `Sent an Outlook email to ${v.target}`,
+    labels: { target: "To", title: "Subject", details: "Email text" },
+  },
+  {
+    id: "teams_note", app: "teams", name: "Send yourself a Teams note", tool: "MICROSOFT_TEAMS_SEND_MESSAGE_TO_SELF", needsTarget: false,
+    target: null,
+    candidates: { content: ["content"] },
+    meaning: (v) => ({ content: v.details ? `${v.title}\n${v.details}` : v.title }),
+    done: () => "Sent you a note in Microsoft Teams",
+    labels: { title: "Note", details: "More text" },
+    preview: () => "It goes only to your own Teams chat with yourself. Nobody else sees it.",
+  },
+  {
+    id: "telegram_message", app: "telegram", name: "Send a Telegram message (bot)", tool: "TELEGRAM_SEND_MESSAGE", needsTarget: true,
+    target: { pattern: /^(?:-?\d{1,20}|@[A-Za-z][A-Za-z0-9_]{4,31})$/, hint: "Write the chat id (a number, from a chat that already messaged your bot) or a channel as @name." },
+    candidates: { chat_id: ["chat_id"], text: ["text"] },
+    meaning: (v) => ({ chat_id: v.target, text: v.details ? `${v.title}\n${v.details}` : v.title }),
+    done: (v) => `Sent a Telegram message to ${v.target}`,
+    labels: { target: "Chat", title: "Message", details: "More text" },
+  },
+  {
+    id: "dropbox_folder", app: "dropbox", name: "Create a Dropbox folder", tool: "DROPBOX_CREATE_FOLDER", needsTarget: true, noDetails: true,
+    target: { pattern: /^(?:\/[^/\u0000-\u001f\\:*?"<>|]{1,100}){0,6}$/, hint: "Leave empty for the top of your Dropbox, or write the folder it goes into, starting with /, for example /Clients.", empty: "the top of your Dropbox" },
+    candidates: { path: ["path"] },
+    meaning: (v) => ({ path: `${v.target}/${String(v.title).replace(/[/\\]+/g, "-").trim()}` }),
+    done: (v) => `Created a Dropbox folder${v.target ? ` inside ${v.target}` : ""}`,
+    labels: { target: "Inside folder", title: "Folder name" },
+  },
 ];
+
+// Plain words turned into Confluence's page format: each paragraph in <p>, every < > & " escaped, so nothing written can add markup or links.
+function storageText(text) {
+  const escape = (line) => line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return String(text ?? "").split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean).map((part) => `<p>${part.split("\n").map(escape).join("<br/>")}</p>`).join("");
+}
 
 export const labelFor = (action, box) => action?.labels?.[box] ?? { target: "Where", title: "Title", details: "Details" }[box];
 export const findAction = (id) => (typeof id === "string" ? COMPOSIO_ACTIONS.find((action) => action.id === id) ?? null : null);
@@ -236,7 +333,7 @@ export function buildArguments(action, values, { names, required }, made = {}) {
   const oneBox = action.id === "github_issue" && names.has("repo_name") && !names.has("repo");
   if (oneBox) args.repo_name = values.target;
   for (const [meaning, value] of Object.entries(meant)) {
-    if (typeof value === "string" ? value === "" : !Array.isArray(value) || value.length === 0) continue; // an empty optional word is simply not sent (a list, such as the rows of a sheet, is sent as it is)
+    if (typeof value === "string" ? value === "" : Array.isArray(value) ? value.length === 0 : !value || typeof value !== "object" || !Object.keys(value).length) continue; // an empty optional word is simply not sent (a list, such as the rows of a sheet, or a small object, such as a Confluence page body, is sent as it is)
     if (oneBox && (meaning === "owner" || meaning === "repo")) continue;
     const name = action.candidates[meaning]?.find((candidate) => names.has(candidate));
     if (!name) return { error: "no input for " + meaning };
