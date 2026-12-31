@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { Btn } from "../ui";
 import { Icon } from "../icons";
 
-// Hushwork Pilot: the small bar at the top of the screen in the Hushwork app for Windows (Ctrl+Alt+Space opens it). The person types a task;
+// Hushwork Pilot: the small bar at the top of the screen in the Hushwork app for Windows (Ctrl+Alt+H opens it). The person types a task;
 // Pilot looks at the screen, decides ONE step (app/api/pilot/route.js), and the Windows app does it with its own purple cursor (desktop/Hushwork.cs).
 // Then it looks again. "Show me" points at the next thing instead of doing it, so the person learns.
 //
@@ -166,7 +166,7 @@ export default function Pilot() {
       {bridge === null ? (
         <div className="space-y-2 p-5">
           <p className="font-semibold">Pilot works in the Hushwork app for Windows.</p>
-          <p className="text-sm text-mute">It looks at your screen and uses the mouse and keyboard for you, so it needs the desktop app. Open the app and press Ctrl+Alt+Space.</p>
+          <p className="text-sm text-mute">It looks at your screen and uses the mouse and keyboard for you, so it needs the desktop app. Open the app and press Ctrl+Alt+H.</p>
           <Btn size="sm" href="/download/Hushwork.exe" icon="Download">Get the Windows app</Btn>
         </div>
       ) : (
@@ -174,7 +174,7 @@ export default function Pilot() {
           <form onSubmit={run} className="flex items-center gap-2 p-2.5">
             <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-sm font-bold text-on-accent ${busy ? "hw-pulse-dot" : ""}`}>H</span>
             <label htmlFor="pilot-task" className="sr-only">What should Pilot do?</label>
-            <input id="pilot-task" ref={box} autoFocus value={task} disabled={busy} onChange={(event) => setTask(event.target.value)} maxLength={600} autoComplete="off" placeholder={mode === "show" ? "What should I show you how to do?" : "What should I do on your screen?"} className="h-10 min-w-0 flex-1 rounded-xl bg-transparent px-2 text-[15px] outline-none placeholder:text-mute disabled:opacity-70" />
+            <input id="pilot-task" ref={box} autoFocus value={task} disabled={busy} onChange={(event) => setTask(event.target.value)} maxLength={600} autoComplete="off" placeholder={mode === "show" ? "Hushwork Pilot: what should I show you?" : "Hushwork Pilot: what should I do on your screen?"} className="h-10 min-w-0 flex-1 rounded-xl bg-transparent px-2 text-[15px] outline-none placeholder:text-mute disabled:opacity-70" />
             {!busy && (
               <div role="radiogroup" aria-label="Mode" className="flex shrink-0 rounded-xl bg-raised p-0.5 text-sm">
                 {[["do", "Do it"], ["show", "Show me"]].map(([value, label]) => (

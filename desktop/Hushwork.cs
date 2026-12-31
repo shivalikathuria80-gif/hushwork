@@ -1,7 +1,7 @@
 // Hushwork for Windows: one small window around https://hushwork.in/app, so the chat can work in a folder like any desktop program. It uses WebView2 (the Edge
 // engine Windows already has), so the file is about 1 MB. It adds three things a browser tab does not have: its own window, folder permission that is not asked
 // again and again, and opening with a folder (drag a folder onto Hushwork.exe). It never runs commands.
-// Ctrl+Alt+Space opens Hushwork Pilot (Pilot.cs): a small bar at the top of the screen that looks at the screen and uses the mouse and keyboard
+// Ctrl+Alt+H (or the tray icon, or the Pilot button in the app) opens Hushwork Pilot (Pilot.cs): a small bar at the top of the screen that looks at the screen and uses the mouse and keyboard
 // for the person, one step at a time, with its own visible cursor. Only the Pilot page (hushwork.in/pilot) can ask for that, and only while the
 // bar is open; moving the mouse or pressing Esc twice stops it.
 // Built with the C# compiler inside Windows (C# 5, so no newer syntax): see build.ps1.
@@ -132,6 +132,8 @@ class Window : Form
         page.WebMessageReceived += delegate(object sender, CoreWebView2WebMessageReceivedEventArgs said)
         {
             if (Ours(said.Source) && said.WebMessageAsJson == "\"hushwork:pilot\"") { TogglePilot(); return; }
+            // The app's Pilot button asks whether this version has Pilot, and which shortcut it got ("" when another program holds them all).
+            if (Ours(said.Source) && said.WebMessageAsJson == "\"hushwork:pilot-key\"") { page.PostWebMessageAsJson("{\"hushwork\":\"pilot\",\"key\":\"" + (PilotKeyName ?? "") + "\"}"); return; }
             if (folder == null || !Ours(said.Source) || said.WebMessageAsJson != "\"hushwork:ready\"") return;
             CoreWebView2FileSystemHandle handle = page.Environment.CreateWebFileSystemDirectoryHandle(folder, CoreWebView2FileSystemHandlePermission.ReadWrite);
             page.PostWebMessageAsJson("{\"hushwork\":\"folder\"}", new List<object> { handle });
@@ -142,17 +144,46 @@ class Window : Form
 
     PilotBar pilot;
     const int PilotHotkey = 7;
+    public static string PilotKeyName; // the shortcut that worked, or null
+    NotifyIcon tray;
+
+    // Shortcuts to try, in order. Ctrl+Alt+Space is NOT one of them: the Claude app uses it. Alt+Space and Ctrl+Space belong to Windows and typing.
+    static readonly object[][] PilotKeys = {
+        new object[] { "Ctrl+Alt+H", Native.MOD_CONTROL | Native.MOD_ALT, Keys.H },
+        new object[] { "Ctrl+Shift+Alt+H", Native.MOD_CONTROL | Native.MOD_SHIFT | Native.MOD_ALT, Keys.H },
+        new object[] { "Ctrl+Alt+P", Native.MOD_CONTROL | Native.MOD_ALT, Keys.P },
+    };
 
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        // Ctrl+Alt+Space, anywhere in Windows. If another program already has it, Pilot still opens from the app's own button.
-        Native.RegisterHotKey(Handle, PilotHotkey, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, (uint)Keys.Space);
+        foreach (object[] key in PilotKeys)
+        {
+            if (Native.RegisterHotKey(Handle, PilotHotkey, (uint)key[1] | Native.MOD_NOREPEAT, (uint)(Keys)key[2])) { PilotKeyName = (string)key[0]; break; }
+        }
+        // The Hushwork icon by the clock: always a way to open Pilot, even when every shortcut is taken.
+        tray = new NotifyIcon();
+        tray.Icon = Icon;
+        tray.Text = PilotKeyName == null ? "Hushwork" : "Hushwork (Pilot: " + PilotKeyName + ")";
+        ContextMenuStrip menu = new ContextMenuStrip();
+        menu.Items.Add("Open Pilot" + (PilotKeyName == null ? "" : "   " + PilotKeyName), null, delegate { TogglePilot(); });
+        menu.Items.Add("Show Hushwork", null, delegate { WindowState = FormWindowState.Normal; Show(); Activate(); });
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Quit", null, delegate { Close(); });
+        tray.ContextMenuStrip = menu;
+        tray.MouseClick += delegate(object sender, MouseEventArgs click) { if (click.Button == MouseButtons.Left) TogglePilot(); };
+        tray.Visible = true;
+        tray.BalloonTipTitle = "Hushwork Pilot";
+        tray.BalloonTipText = PilotKeyName == null
+            ? "Another program uses Pilot's shortcuts. Click this Hushwork icon to open Pilot."
+            : "Press " + PilotKeyName + " to open Pilot, or click this Hushwork icon.";
+        tray.ShowBalloonTip(6000);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         Native.UnregisterHotKey(Handle, PilotHotkey);
+        if (tray != null) { tray.Visible = false; tray.Dispose(); }
         if (pilot != null && !pilot.IsDisposed) pilot.Close();
         base.OnFormClosed(e);
     }

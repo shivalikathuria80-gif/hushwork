@@ -15,9 +15,9 @@ The file goes to `hushwork-app/public/download/Hushwork.exe`. Because it only sh
 - Its data (sign-in, chats) is in `%LOCALAPPDATA%\Hushwork`.
 - It is not signed. Windows SmartScreen warns until a code-signing certificate is bought and used.
 
-## Hushwork Pilot (Ctrl+Alt+Space)
+## Hushwork Pilot (Ctrl+Alt+H)
 
-Press **Ctrl+Alt+Space** anywhere while the app is open. A small bar opens at the top of the screen (the page `hushwork.in/pilot`). Type a task, choose **Do it** or **Show me**, and press Go.
+Press **Ctrl+Alt+H** anywhere while the app is open, click the Hushwork icon by the clock, or press **Pilot** in the app's sidebar. If another program has Ctrl+Alt+H, the app tries Ctrl+Shift+Alt+H, then Ctrl+Alt+P, and the tray note says which one it got. (Not Ctrl+Alt+Space: the Claude app uses it.) A small bar opens at the top of the screen (the page `hushwork.in/pilot`). Type a task, choose **Do it** or **Show me**, and press Go.
 
 - Each step: the app takes a picture of the main screen (`Pilot.cs`), the page sends it with the task to `/api/pilot`, the AI (OpenRouter, a model that can see pictures, `lib/ai/pilot.js`) answers with ONE action, and the app does it: the mouse glides there with a purple ring and a short note, then clicks, types, presses keys or scrolls.
 - **Show me** never clicks: it circles the next thing to use and says what to do; you do it and press "I did it, next".

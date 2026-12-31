@@ -558,7 +558,7 @@ static class Hands
 
 static class Native
 {
-    public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
+    public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_SHIFT = 0x4, MOD_NOREPEAT = 0x4000;
     public const int WM_HOTKEY = 0x312, WM_MOUSEMOVE = 0x200, WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104, WH_MOUSE_LL = 14, WH_KEYBOARD_LL = 13;
     public const uint WDA_EXCLUDEFROMCAPTURE = 0x11, GA_ROOT = 2;
     public const int SW_HIDE = 0, SW_SHOWNOACTIVATE = 4;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
+import PilotButton from "./PilotButton";
 import Link from "next/link";
 import { usePathname, unstable_rethrow } from "next/navigation";
 import { Btn, Logo } from "../ui";
@@ -89,6 +90,7 @@ export default function AppNav({ userBadge }) {
             <Icon name="Search" size={16} /><span className="flex-1 text-left">Search or run…</span>
             <kbd className="rounded-md border border-line px-1.5 text-[11px]">Ctrl K</kbd>
           </button>
+          <PilotButton onOpen={close} />
           {/* Make: home (your workflows), agents, templates. Run: what they did and the apps they can use. The Builder is a page of its own too. */}
           <NavLink href="/app" icon="Sparkles" onNavigate={close} exact>Chat</NavLink>
           <NavLink href="/app/workflows" icon="Workflow" onNavigate={close}>Workflows</NavLink>
