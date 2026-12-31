@@ -5,7 +5,8 @@
 //   - Only the Pilot page of the Hushwork site, shown in Pilot's own bar, can ask for any of this (Ours() below). Nothing runs when the bar is closed.
 //   - Moving the mouse yourself, clicking, or pressing Esc twice stops it at once (low-level hooks that ignore Pilot's own synthetic input).
 //   - Pilot's bar and cursor are left out of the screenshots, so the AI never sees, or clicks, its own controls.
-//   - It cannot start programs, read files or reach anything but the screen, the mouse and the keyboard, and only while a task runs.
+//   - It reads no files and starts nothing but apps from the Start menu, web addresses and Windows settings pages (PilotApps in PilotSight.cs),
+//     and only while a task runs. It reads the names of on-screen controls (PilotSight) so the AI can click the right one.
 // C# 5, built by build.ps1 together with Hushwork.cs.
 using System;
 using System.Collections.Generic;
@@ -180,6 +181,10 @@ class PilotBar : Form
     async Task<Dictionary<string, object>> Shot()
     {
         Rectangle area = Screen.PrimaryScreen.Bounds;
+        // The controls of the window Pilot works in are read while the picture is taken (at most 900 ms; without them the AI uses the picture).
+        IntPtr front = Native.GetForegroundWindow();
+        if (front == Handle || Ours(front)) front = target;
+        Task<Dictionary<string, object>> sight = PilotSight.Read(front, area, 900);
         bool hide = !hiddenFromShots && Visible;
         if (hide) { Opacity = 0; cursor.Visible = false; await Task.Delay(80); }
         Bitmap full = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb);
@@ -210,6 +215,8 @@ class PilotBar : Form
             shot["image"] = "data:image/jpeg;base64," + Convert.ToBase64String(bytes.ToArray());
             shot["width"] = area.Width;
             shot["height"] = area.Height;
+            Dictionary<string, object> look = await sight;
+            if (look != null) foreach (KeyValuePair<string, object> part in look) shot[part.Key] = part.Value;
             return shot;
         }
     }
@@ -272,6 +279,22 @@ class PilotBar : Form
                 cursor.Say(say);
                 return Hands.Keys(keys) ? null : "unknown key";
             }
+            case "open":
+            {
+                cursor.Say(say);
+                IntPtr before = Native.GetForegroundWindow();
+                string problem = PilotApps.Open(Str(action, "text"));
+                if (problem != null) return problem;
+                // Wait (up to 5 s) for the new window to come to the front, and work in it from now on.
+                for (int waited = 0; waited < 5000; waited += 100)
+                {
+                    await Task.Delay(100);
+                    if (!Watch.On) return "stopped";
+                    IntPtr now = Native.GetForegroundWindow();
+                    if (now != IntPtr.Zero && now != before && now != Handle && !Ours(now)) { target = now; await Task.Delay(300); return null; }
+                }
+                return null;
+            }
             case "scroll":
             {
                 await Glide(Spot(action), say);
@@ -288,14 +311,14 @@ class PilotBar : Form
     {
         if (Native.GetForegroundWindow() != Handle || target == IntPtr.Zero) return;
         Native.SetForegroundWindow(target);
-        await Task.Delay(150);
+        await Task.Delay(100);
     }
 
     // The real mouse slides to the spot (so the person sees where it goes), with Pilot's purple ring and words around it.
     async Task Glide(Point to, string say)
     {
         Point from = Cursor.Position;
-        int steps = Math.Max(8, Math.Min(26, (int)(Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y)) / 40)));
+        int steps = Math.Max(6, Math.Min(16, (int)(Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y)) / 60)));
         for (int i = 1; i <= steps; i++)
         {
             if (!Watch.On) return;
@@ -304,9 +327,9 @@ class PilotBar : Form
             Point now = new Point(from.X + (int)Math.Round((to.X - from.X) * ease), from.Y + (int)Math.Round((to.Y - from.Y) * ease));
             Hands.Move(now);
             cursor.Follow(now, say);
-            await Task.Delay(14);
+            await Task.Delay(10);
         }
-        await Task.Delay(90);
+        await Task.Delay(40);
     }
 }
 

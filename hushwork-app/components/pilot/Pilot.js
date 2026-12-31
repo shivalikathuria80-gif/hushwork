@@ -18,13 +18,16 @@ const IDEAS = [
   ["Turn on dark mode in Windows settings", "do"],
   ["How do I change my desktop background?", "show"],
 ];
-const KIND_ICON = { click: "Click", double_click: "Click", right_click: "Click", type: "Keyboard", key: "Keyboard", scroll: "Mouse", point: "Point", wait: "Hourglass", ask: "MessageSquare" };
+const KIND_ICON = { click: "Click", double_click: "Click", right_click: "Click", type: "Keyboard", key: "Keyboard", scroll: "Mouse", point: "Point", wait: "Hourglass", ask: "MessageSquare", open: "AppWindow" };
+// How long the screen gets to catch up after a step before Pilot looks again (ms). "open" waits in the Windows app until the new window is there.
+const SETTLE = { type: 250, key: 350, click: 450, double_click: 600, right_click: 400, scroll: 350, open: 300 };
 
 function stepWords(step) {
   const a = step.action;
   if (a.say) return a.say;
   if (a.action === "type") return `Type “${a.text.slice(0, 40)}”`;
   if (a.action === "key") return `Press ${a.keys}`;
+  if (a.action === "open") return `Open ${a.text}`;
   return `${a.action.replace("_", " ")}${a.target ? ` ${a.target}` : ""}`;
 }
 
@@ -126,7 +129,7 @@ export default function Pilot() {
       if (!shot.ok) return fail(`Pilot could not see the screen (${shot.error}).`);
       let data;
       try {
-        const response = await fetch("/api/pilot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task: job, mode, history, note, screen: { image: shot.image, width: shot.width, height: shot.height } }) });
+        const response = await fetch("/api/pilot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task: job, mode, history, note, screen: { image: shot.image, width: shot.width, height: shot.height, elements: shot.elements, window: shot.window, app: shot.app } }) });
         data = await response.json().catch(() => ({ error: "The server's answer could not be read." }));
       } catch {
         data = { error: "No internet connection." };
@@ -134,7 +137,7 @@ export default function Pilot() {
       note = "";
       if (now.current.stopped) return;
       if (data.error) return fail(data.error);
-      const { action, ask } = data;
+      const { action, ask, then = [] } = data;
       if (action.action === "done") { native("disarm"); native("clear"); setSay(action.text); setPhase("done"); return; }
       setSay(action.say || stepWords({ action }));
       if (action.action === "ask") {
@@ -165,7 +168,19 @@ export default function Pilot() {
         continue;
       }
       add(action, done.ok ? "done" : `failed: ${done.error ?? "unknown"}`);
-      await sleep(action.action === "type" ? 450 : 800); // let the screen catch up
+      // Steps that follow without a new look (typing and keys after a click into a field). The server only sends safe ones.
+      let last = action;
+      for (const next of done.ok ? then : []) {
+        if (now.current.stopped) return;
+        await sleep(SETTLE[last.action] ?? 300);
+        setSay(next.say || stepWords({ action: next }));
+        const went = next.action === "wait" ? (await sleep(next.seconds * 1000), { ok: true }) : await native("act", { action: next });
+        if (now.current.stopped) return;
+        add(next, went.ok ? "done" : `failed: ${went.error ?? "unknown"}`);
+        last = next;
+        if (!went.ok) break;
+      }
+      await sleep(SETTLE[last.action] ?? 450); // let the screen catch up
     }
     fail(`That took ${STEPS} steps, so Pilot stopped. Try a smaller task.`);
   };

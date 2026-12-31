@@ -44,11 +44,14 @@ export const POST = async (request) => {
   if (ai.provider !== "openrouter") return json({ error: SAY.needs_openrouter, why: "needs_openrouter" }, 503);
   const slot = await takeDbSlot(supabase, "pilot", PILOT_LIMITS.perUserMinute, PILOT_LIMITS.perUserDay);
   if (!slot.ok) return json({ error: SAY[slot.why], why: slot.why }, 429);
+  const started = Date.now();
   const step = await askPilot({ ai, input: checked.input, models: modelsFromEnv() });
+  const ms = Date.now() - started;
   if (!step.ok) {
-    console.log(`pilot failed why=${step.why}`);
+    console.log(`pilot failed why=${step.why} ms=${ms}`);
     return json({ error: SAY[step.why] ?? "Pilot could not take that step. Try again.", why: step.why }, 502);
   }
-  console.log(`pilot ok action=${step.action.action} ask=${step.ask ? 1 : 0}`);
-  return json({ action: step.action, ask: step.ask });
+  // Timing and how the step was chosen, for tuning (no screen content): model time, then-steps, controls seen, clicked by control number.
+  console.log(`pilot ok action=${step.action.action} ask=${step.ask ? 1 : 0} ms=${ms} then=${step.then.length} els=${checked.input.screen.elements.length} byid=${step.action.id ? 1 : 0} model=${step.model}`);
+  return json({ action: step.action, then: step.then, ask: step.ask });
 };

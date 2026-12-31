@@ -1,7 +1,7 @@
 // Hushwork Pilot (lib/ai/pilot.js): the screen-working AI's answers are checked, and risky steps always wait for the person.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readPilotAction, needsYes, readPilotInput, pilotBody, askPilot, normalKeys, PILOT_MODELS, PILOT_LIMITS } from "./pilot.js";
+import { readPilotAction, readPilotPlan, readElements, isStuck, needsYes, readPilotInput, pilotBody, askPilot, normalKeys, PILOT_MODELS, PILOT_LIMITS } from "./pilot.js";
 
 const SHOT = { image: "data:image/jpeg;base64,AAAA", width: 1920, height: 1080 };
 const OR = { provider: "openrouter", key: "or_test", models: [] };
@@ -92,4 +92,65 @@ test("askPilot: needs OpenRouter, reads the answer, and says why when it cannot"
   assert.equal((await askPilot({ ai: OR, input, fetchImpl: reply("I think you should click") })).why, "unclear");
   assert.equal((await askPilot({ ai: OR, input, fetchImpl: reply("", 401) })).why, "auth");
   assert.equal((await askPilot({ ai: OR, input, fetchImpl: reply("", 402) })).why, "credits");
+});
+
+test("open starts apps by name, web addresses and settings pages, and nothing that looks like a command", () => {
+  assert.deepEqual(readPilotAction('{"action":"open","text":"Google Chrome","say":"Opening Chrome"}'), { action: "open", say: "Opening Chrome", target: "Google Chrome", risky: false, text: "Google Chrome" });
+  assert.equal(readPilotAction('{"action":"open","text":"https://mail.google.com/mail/u/0/"}').text, "https://mail.google.com/mail/u/0/");
+  assert.equal(readPilotAction('{"action":"open","text":"ms-settings:personalization-colors"}').text, "ms-settings:personalization-colors");
+  for (const bad of ["cmd.exe /c del *", "C:\\Windows\\System32\\cmd.exe", "file:///C:/x", "calc & notepad", "javascript:alert(1)", ""]) {
+    assert.equal(readPilotAction(JSON.stringify({ action: "open", text: bad })), null, bad);
+  }
+  assert.equal(needsYes(readPilotAction('{"action":"open","text":"Notepad"}')), null);
+  assert.match(needsYes(readPilotAction('{"action":"open","text":"Uninstall Programs"}')), /open/);
+  assert.equal(readPilotAction('{"action":"open","text":"Google Chrome"}', "show").action, "point");
+});
+
+test("a click by control number goes to that control's centre and carries its real name into the safety check", () => {
+  const elements = readElements([
+    { id: 1, role: "Button", name: "Send", x: 900, y: 120 },
+    { id: 2, role: "Edit", name: "Search", x: 300, y: 40 },
+    { id: 2, role: "Button", name: "duplicate", x: 1, y: 1 },
+    { id: "x", name: "bad" },
+    { id: 3, name: "", x: 5, y: 5 },
+  ]);
+  assert.deepEqual(elements.map((one) => one.id), [1, 2]);
+  const click = readPilotAction('{"action":"click","id":1,"target":"the blue button","say":"Clicking it"}', "do", elements);
+  assert.equal(click.x, 900);
+  assert.equal(click.y, 120);
+  assert.match(click.target, /^Send/);
+  assert.match(needsYes(click), /Send/); // the model called it "the blue button", Windows calls it Send: it waits
+  assert.equal(readPilotAction('{"action":"click","id":99}', "do", elements), null); // unknown number and no x,y
+});
+
+test("then-steps: only typing, keys and waits, never after something risky, at most 3", () => {
+  const plan = readPilotPlan(JSON.stringify({ action: "click", x: 300, y: 40, target: "Search", then: [{ action: "type", text: "weather" }, { action: "key", keys: "enter" }, { action: "click", x: 1, y: 1 }, { action: "type", text: "more" }] }));
+  assert.deepEqual(plan.map((one) => one.action), ["click", "type", "key"]);
+  const risky = readPilotPlan(JSON.stringify({ action: "click", x: 1, y: 1, target: "Send", then: [{ action: "type", text: "x" }] }));
+  assert.equal(risky.length, 1);
+  const stops = readPilotPlan(JSON.stringify({ action: "open", text: "Notepad", then: [{ action: "wait", seconds: 2 }, { action: "key", keys: "ctrl+enter" }, { action: "type", text: "x" }] }));
+  assert.deepEqual(stops.map((one) => one.action), ["open", "wait"]);
+  assert.equal(readPilotPlan(JSON.stringify({ action: "click", x: 1, y: 1, then: [{ action: "type", text: "x" }] }), "show").length, 1);
+});
+
+test("the same click three times in a row is noticed and the model is told to try another way", () => {
+  const same = { action: { action: "click", x: 520, y: 980 }, result: "done" };
+  assert.equal(isStuck([same, same]), false);
+  assert.equal(isStuck([same, same, same]), true);
+  assert.equal(isStuck([same, same, { action: { action: "click", x: 600, y: 980 }, result: "done" }]), false);
+  const body = pilotBody({ task: "open Chrome", history: [same, same, same], screen: SHOT });
+  assert.match(body.messages[1].content[0].text, /WARNING/);
+});
+
+test("the controls list reaches the model, and askPilot returns the then-steps", async () => {
+  const checked = readPilotInput({ task: "search the weather", screen: { ...SHOT, window: "New Tab - Google Chrome", app: "chrome", elements: [{ id: 4, role: "edit", name: "Address and search bar", x: 300, y: 60 }] } });
+  assert.equal(checked.ok, true);
+  const text = pilotBody(checked.input).messages[1].content[0].text;
+  assert.match(text, /\[4\] edit "Address and search bar" \(300,60\)/);
+  assert.match(text, /New Tab - Google Chrome/);
+  const answer = { choices: [{ message: { content: '{"action":"click","id":4,"then":[{"action":"type","text":"weather","enter":true}]}' } }] };
+  const step = await askPilot({ ai: OR, input: checked.input, fetchImpl: async () => new Response(JSON.stringify(answer)) });
+  assert.equal(step.ok, true);
+  assert.equal(step.action.x, 300);
+  assert.deepEqual(step.then.map((one) => one.text), ["weather"]);
 });

@@ -5,7 +5,7 @@ import {
   Check, CheckCircle, CircleNotch, Info, Key, Repeat, ClockCounterClockwise, Clock, CreditCard, DotsSixVertical, Envelope, Eye, EyeSlash, FileText, FloppyDisk, FlowArrow, Folder, FolderOpen, FolderSimple, Gear, Kanban,
   Lightning, LinkSimple, Copy, Code, List, ListChecks, MagnifyingGlass, Moon, Paperclip, PaperPlaneTilt, Pause, PencilLine, PencilSimple, Play, Plug,
   Broadcast, Plus, Minus, DownloadSimple, Receipt, GitBranch, DotsThreeVertical, MagnifyingGlassPlus, MagnifyingGlassMinus, CornersOut, StopCircle, ArrowUUpLeft, Database, Cpu, CloudCheck, SquaresFour, Robot, ShareNetwork, ShieldCheck, SignOut, Sparkle, Sun, SunHorizon, ArrowsHorizontal, Table, Tag, Trash, Tray, UserPlus, WarningCircle, X, XCircle,
-  CursorClick, Keyboard, Mouse, HandPointing, Hourglass, Square,
+  CursorClick, Keyboard, Mouse, HandPointing, Hourglass, Square, AppWindow,
 } from "@phosphor-icons/react";
 
 // One icon family for the whole site (Phosphor). The page asks for icons by short names;
@@ -22,7 +22,7 @@ const ICONS = {
   Branch: GitBranch, More: DotsThreeVertical, ZoomIn: MagnifyingGlassPlus, ZoomOut: MagnifyingGlassMinus, Fit: CornersOut, Stop: StopCircle, Undo: ArrowUUpLeft, Database, Cpu, Saved: CloudCheck,
   Link: LinkSimple, Copy, Code, Key, Repeat, RefreshCw: ArrowsClockwise,
   Minus, Download: DownloadSimple, Radar: Broadcast, LayoutGrid: SquaresFour,
-  Click: CursorClick, Keyboard, Mouse, Point: HandPointing, Hourglass, Square,
+  Click: CursorClick, Keyboard, Mouse, Point: HandPointing, Hourglass, Square, AppWindow,
 };
 
 // `fallback` is the icon to show when `name` is not in the list (a saved draft with an icon we no longer have).

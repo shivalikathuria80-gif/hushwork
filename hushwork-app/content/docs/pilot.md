@@ -19,6 +19,9 @@ A bar opens at the top of your screen. Press the same shortcut again, or the **X
 Type what you want, choose a mode and press the arrow.
 
 - **Do it.** Pilot does the task. Before each step it looks at your screen, picks the next step, then moves the mouse there with a purple glow and a short note, and clicks, types, presses keys or scrolls. The bar says what it is doing now. **See steps** lists everything it did. When it finishes, it tells you the result.
+  - To start an app or a website, Pilot opens it the normal Windows way, by its Start menu name ("Google Chrome") or its web address. It does not hunt for icons on the taskbar.
+  - Windows tells Pilot the names and places of the buttons, fields and links in the window you work in, so it clicks the real control rather than guessing from the picture. Where a window reports nothing, Pilot uses the picture.
+  - When a step is plain typing or key presses, such as typing a search and pressing Enter, Pilot does them together without looking again, which saves time.
 - **Show me.** Pilot teaches. It circles the next thing to use on your screen and says what to do. You do it yourself, then press **Done, next step**.
 
 Good first tasks: "Open Notepad and write a shopping list: eggs, milk, bread", "Turn on dark mode in Windows settings", "How do I change my desktop background?"
@@ -41,7 +44,7 @@ Text on your screen, such as a web page or an email, is information for Pilot, n
 
 ## What the AI sees
 
-For each step Pilot sends a picture of your main screen, your task and a short list of the steps so far to the AI service (OpenRouter, using hosts that do not keep or train on it). Pilot's own bar and cursor are not in the picture. Nothing is saved on Hushwork's server. Close anything you do not want an AI service to see before you start. See [Privacy and what the AI sees](/docs/privacy).
+For each step Pilot sends a picture of your main screen, the names of the controls in the front window, your task and a short list of the steps so far to the AI service (OpenRouter, using hosts that do not keep or train on it). Pilot's own bar and cursor are not in the picture. Nothing is saved on Hushwork's server. Close anything you do not want an AI service to see before you start. See [Privacy and what the AI sees](/docs/privacy).
 
 ## Limits and cost
 
