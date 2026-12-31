@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import AgentPanel from "@/components/app/AgentPanel";
 import Chat from "@/components/app/chat/Chat";
 import { requireUser } from "@/lib/auth";
 import { chatAiName } from "@/lib/ai-status";
@@ -10,7 +9,7 @@ export const metadata = { title: "Hushwork", robots: { index: false, follow: fal
 // browser (lib/chat/store.js); every server call works out who is asking from the session again.
 async function Mine() {
   const user = await requireUser();
-  return <Chat userId={user.id} aiName={chatAiName()}><Suspense fallback={null}><AgentPanel /></Suspense></Chat>;
+  return <Chat userId={user.id} aiName={chatAiName()} />;
 }
 
 export default function AppPage() {

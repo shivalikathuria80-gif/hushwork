@@ -6,8 +6,8 @@ import { getChatAi, getGroqKey } from "@/lib/ai/key";
 import { makePreview } from "@/lib/ai/preview";
 import { keywordPlan } from "@/lib/ai/keyword-plan";
 import { cleanDraft } from "@/lib/validate";
-import { checkAgent, gatherData } from "@/lib/agent/check";
-import { cleanNotes, nextCheckAt } from "@/lib/agent/brain";
+import { gatherData } from "@/lib/agent/check";
+import { listWaiting } from "@/lib/plugin/tools";
 import { listConnected } from "@/lib/connectors/composio";
 import { COMPOSIO_APPS } from "@/lib/connectors/composio-apps";
 import { AI_LIMITS, looksSensitive } from "@/lib/ai/plan";
@@ -18,7 +18,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAgent } from "@/lib/agents/create";
 import { approveStep, googleAuthorization, linearAuthorization, rejectStep, startPracticeRun } from "@/lib/run-core";
 import { getComposioKey } from "@/lib/connectors/composio-env";
-import { CHAT_LIMITS, askChat, cleanMessages, findTool, fit, needsYes, systemText } from "@/lib/chat/brain";
+import { CHAT_LIMITS, TASK_STATES, askChat, cleanBot, cleanMessages, findTool, fit, needsYes, systemText } from "@/lib/chat/brain";
 import { decideStep, runServerTool } from "@/lib/chat/server-tools";
 
 // The Server Actions behind the Hushwork chat (/app). The page sends the chat so far; these work out WHO is asking from the session. Nothing about a chat is
@@ -52,25 +52,20 @@ export async function chatStep(input) {
   const slot = await takeDbSlot(supabase, "chat", CHAT_LIMITS.perMinute, CHAT_LIMITS.perDay);
   if (!slot.ok) return { error: SAY[slot.why], why: slot.why, ...(slot.why === "limit_minute" ? { retryAfter: 20 } : {}) };
 
-  const notes = mode === "proactive" ? await agentNotes(supabase, user.id) : [];
+  const bot = cleanBot(input?.bot);
+  const tasks = (Array.isArray(input?.tasks) ? input.tasks : []).filter((one) => one?.status !== "done").slice(0, 8).map((one) => ({ id: words(one?.id, 8), title: words(one?.title, 60), status: TASK_STATES.includes(one?.status) ? one.status : "todo" }));
   const system = systemText({
-    mode, notes, asked, skill: words(input?.skill, 40), now: words(input?.now, 60), memory: await loadMemory(supabase, user.id), ownSkills: names(input?.ownSkills, 10), missing: names(input?.missing, 5),
+    mode, bot, tasks, asked, skill: words(input?.skill, 40), now: words(input?.now, 60), memory: await loadMemory(supabase, user.id), ownSkills: names(input?.ownSkills, 10), missing: names(input?.missing, 5),
     folder: input?.folder ? { name: words(input.folder.name, 100), files: names(input.folder.files, 40) } : null,
     plan: Array.isArray(input?.plan) ? input.plan.slice(0, 15) : null,
   });
-  const answer = await askChat({ ai, system, messages: fit(messages) });
+  const answer = await askChat({ ai, system, messages: fit(messages), only: bot?.tools ?? null });
   if (!answer.ok) {
     console.log(`ai-chat failed why=${answer.why}`);
     return { error: SAY[answer.why] ?? "The free AI allowance is used up for the moment.", why: answer.why, ...(answer.retryAfter ? { retryAfter: answer.retryAfter } : {}) };
   }
   console.log(`ai-chat ok calls=${answer.calls.length}${answer.cutOff ? " cut" : ""}`);
   return { content: answer.content, calls: answer.calls, ...(answer.cutOff ? { cutOff: true } : {}) };
-}
-
-// The proactive agent's newest notes (the ones the person has not dismissed), or [] when it is off or not set up.
-async function agentNotes(supabase, userId) {
-  const { data } = await supabase.from("agent_state").select("enabled, notes").eq("user_id", userId).limit(1);
-  return data?.[0]?.enabled ? cleanNotes(data[0].notes).filter((note) => !note.dismissed) : [];
 }
 
 // A workflow draft from one sentence: the AI planner when it has room, else the keyword plan. Saved like the Builder's Save.
@@ -84,25 +79,6 @@ async function makeWorkflow({ sentence, who }) {
   if (error || !data?.[0]) return { error: "Could not save the workflow. Try again." };
   revalidatePath("/app", "layout");
   return { id: String(data[0].id), name: String(data[0].name), steps: draft.value.plan.length, ai };
-}
-
-// The proactive agent's switch and its "look now", the same as the buttons on its card (lib/actions/agent.js).
-async function agent(what, { user, supabase }, tzOffset = 0) {
-  const row = await supabase.from("agent_state").select("tz_offset").eq("user_id", user.id).limit(1);
-  const offset = Number.isInteger(row.data?.[0]?.tz_offset) ? row.data[0].tz_offset : tzOffset;
-  if (what === "turn_off") {
-    const { error } = await supabase.from("agent_state").update({ enabled: false, next_check_at: null, updated_at: new Date().toISOString() }).eq("user_id", user.id);
-    revalidatePath("/app");
-    return error ? { error: "Could not switch the agent off. Try again." } : { ok: true };
-  }
-  if (what === "turn_on") {
-    const now = Date.now();
-    const { error } = await supabase.from("agent_state").upsert({ enabled: true, tz_offset: offset, next_check_at: new Date(nextCheckAt(now, offset)).toISOString(), updated_at: new Date(now).toISOString() });
-    if (error) return { error: "Could not switch the agent on. Try again." };
-  }
-  const look = await checkAgent({ supabase, userId: user.id, tzOffset: offset });
-  revalidatePath("/app");
-  return look.ok ? { ok: true, notes: look.notes } : { error: look.error };
 }
 
 // Every app the person has connected (Google and Linear by our own sign-in, the rest through Composio), and the ones they could add.
@@ -119,7 +95,7 @@ async function connectedApps({ user, supabase }) {
 }
 
 const asDeps = () => ({
-  scanApps: ({ user, supabase }) => gatherData(supabase, user.id), connectedApps, makeWorkflow, agent,
+  scanApps: ({ user, supabase }) => gatherData(supabase, user.id), connectedApps, makeWorkflow,
   startRun: startPracticeRun, approveStep, rejectStep, googleAuthorization, linearAuthorization, composioKey: getComposioKey(),
   createAgent: async (request) => createAgent({ ...request, groqKey: getGroqKey(), memory: await loadMemory(request.supabase, request.user.id), dbTake: () => takeDbSlot(request.supabase, "ai_plan", AI_LIMITS.perUserMinute, AI_LIMITS.perUserDay) }),
 });
@@ -149,4 +125,13 @@ export async function chatDecide(input) {
   const user = await requireUser();
   const supabase = await createClient();
   return decideStep({ runId: input?.runId, step: input?.step, seen: words(input?.seen, 5000), yes: input?.yes === true }, { user, supabase }, asDeps());
+}
+
+// The "Needs you" panel: every step of the person's runs that waits for their Approve (from agents, workflows and the chat). Small: names and titles only.
+export async function chatWaiting() {
+  const user = await requireUser();
+  const supabase = await createClient();
+  const listed = await listWaiting({}, { user, supabase }).catch(() => null);
+  if (!listed || listed.error) return { waiting: [] };
+  return { waiting: listed.waiting.slice(0, 20).map((one) => ({ runId: String(one.run_id), name: String(one.agent ?? "").slice(0, 80), title: String(one.title ?? "").slice(0, 120), writes: one.writes === true })) };
 }

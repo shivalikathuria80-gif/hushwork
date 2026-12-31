@@ -5,10 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { pruneArrivals } from "@/lib/hook-prune";
 import { runDueSchedules } from "@/lib/schedule-runner";
 import { startPracticeRun } from "@/lib/run-core";
-import { notifyAgent, notifyScheduleProblem, notifyWatch } from "@/lib/schedule-notify";
+import { notifyScheduleProblem, notifyWatch } from "@/lib/schedule-notify";
 import { isPaused } from "@/lib/app-controls";
-import { runDueAgents } from "@/lib/agent/runner";
-import { checkAgent } from "@/lib/agent/check";
 import { runDueWatches, watchLimiter } from "@/lib/app-event-runner";
 import { readWatch } from "@/lib/app-event-read";
 import { WATCH_LIMITS } from "@/lib/app-events";
@@ -59,8 +57,9 @@ export async function handleTick(request) {
   await pruneArrivals(admin).catch(() => 0);
   if (await isPaused(admin)) return reply(200, { ok: true, paused: true, due: 0, ran: 0, stopped: 0, failed: 0, skipped: 0 }); // the pause switch: no schedule is claimed or run, they wait
   const summary = await runDueSchedules({ admin, run: startPracticeRun, notify: (problem) => notifyScheduleProblem({ admin, ...problem }), nudge: (watch) => notifyWatch({ admin, ...watch }), deadline });
-  // The Hushwork Agent's looks (lib/agent/). A problem there never fails the schedules above.
-  const agents = await runDueAgents({ admin, check: checkAgent, nudge: (found) => notifyAgent({ admin, ...found }), deadline }).catch(() => ({ ok: false }));
+  // The old always-on Hushwork Agent no longer looks by itself (D-065): the Agent channel of the chat does it when the person asks. Its reading code
+  // (lib/agent/check.js gatherData) is what the chat's scan_apps uses.
+  const agents = { looked: 0, told: 0 };
   // App events (lib/app-event-runner.js): new mail and new calendar events that start a workflow. A problem there never fails the schedules either.
   const watches = await runDueWatches({ ...watchDeps(admin), deadline }).catch(() => ({ ok: false }));
   // The daily digests of waiting steps (lib/approve-notify.js), for the people who chose one. A problem there never fails the schedules either.

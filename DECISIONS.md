@@ -99,6 +99,7 @@ Last updated: 2026-12-29
 | D-055 | Agents: describe a task in one sentence on the Agents page; Hushwork plans it, saves it (a workflow with kind = agent), schedules it if the sentence says when, and runs it once; writing steps still wait for Approve | ✅ | 2026-11-06 |
 | D-062 | Get Paid: one page for late invoices, four template reminders, each approved, never sent twice, stopped by a reply | ✅ | 2026-12-27 |
 | D-063 | The home page is a chat that does whole jobs in many steps, in the person's folder and apps; 50 playbooks; a small Windows app | ✅ | 2026-12-29 |
+| D-065 | The chat is an agent desk: the Agent channel first, channels, the person's own bots, a task list and Needs you; the old always-on Hushwork Agent is removed | ✅ | 2026-12-31 |
 | D-064 | The chat has two modes, Chat and Proactive agent; new tools make workflows, facts, invoices and switch the agent; the model company sits behind lib/ai/llm.js | ✅ | 2026-12-30 |
 
 ---
@@ -646,4 +647,15 @@ Last updated: 2026-12-29
 - **One door to the model:** `lib/ai/llm.js` (`askModel`) talks to Groq or OpenRouter; `getChatAi()` in `lib/ai/key.js` picks the company from settings (`AI_PROVIDER`, `OPENROUTER_API_KEY`, `AI_MODELS`). Switching is two Vercel settings. Only the chat uses it so far; plans, the Builder's Hushwork AI and the agent's look still call Groq directly.
 - **Cost of the extra tools:** the free Groq model takes 8,000 tokens a minute, so the chat now keeps 7,000 characters of history (was 9,500). The test in `lib/chat/chat.test.js` checks the biggest request (proactive, three notes) still fits.
 - **Next action:** if the owner moves to OpenRouter, update the AI section of /privacy; move plans and the agent's look onto `lib/ai/llm.js` too.
+
+### D-065: The agent desk (2026-12-31)
+
+- **Status:** ✅ Approved (the owner: "it does not show tasks, you cannot create smaller bots inside of it... the proactive agent is the focus. Hushwork agent is off, please remove it", and make it like a coordinator desk with channels, tasks and what needs you, in our own look)
+- **Decision:** `/app` has three columns. Left: the **Agent** channel (the proactive chat, kept forever, opened first), **Channels** (one per job) and **Bots**. Middle: the conversation. Right: **Needs you** (the card waiting in this chat, tasks marked needs_you, and every run step waiting for Approve, from `chatWaiting()`) and **Tasks** (to do, doing, done). Below 1024px the left column, and below 1536px the right one, open as drawers.
+- **Tasks:** the AI keeps them with `add_task` and `update_task`; the open ones (up to 8) go into every request so it tracks them. The person can add, tick, change or delete them.
+- **Bots:** a name, a line on what it is for, instructions (up to 800 characters) and the tools it may use (plus plan, tasks and playbooks, always). In a bot's channel its instructions replace the proactive lines and the AI is only shown, and may only call, its tools (`askChat({ only })`). Made from the editor or by the AI with `create_bot` (a card first). Up to 30.
+- **Where they live:** tasks and bots are in the browser with the chats (IndexedDB version 2), like D-063's chats, so no SQL is needed. ponytail: they do not follow the person to another computer.
+- **Removed:** the always-on Hushwork Agent's card, its buttons (`lib/actions/agent.js`) and its clock looks and emails. Its reading code (`gatherData` in `lib/agent/check.js`) is what `scan_apps` uses. The `proactive_agent` tool from D-064 is gone with it.
+- **Token budget:** the chat keeps 6,500 characters of history (was 7,000) to fit the task list; the size test covers it.
+- **Not built on purpose:** shared channels or bots between people, bots that run on a schedule (an agent does that), tasks synced to Linear or Todoist.
 

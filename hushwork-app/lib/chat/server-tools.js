@@ -148,15 +148,6 @@ async function addInvoice(args, who, typed) {
   return { text: `Added invoice ${checked.value.number || ""} for ${checked.value.client_name} to Get Paid (/app/get-paid). Reminders wait there for the person's Approve.`.replace("  ", " ") };
 }
 
-async function proactiveAgent({ what }, who, deps, tzOffset) {
-  if (!["look_now", "turn_on", "turn_off"].includes(what)) return { error: "Use look_now, turn_on or turn_off." };
-  const done = await deps.agent(what, who, tzOffset);
-  if (done.error) return { error: done.error };
-  if (what === "turn_off") return { text: "The proactive agent is off." };
-  const notes = (done.notes ?? []).map((note) => `- ${note.title}: ${note.why} (could ask: ${note.ask})`).join("\n");
-  return { text: `${what === "turn_on" ? "The proactive agent is on: it looks at 9:00, 13:00 and 17:00. " : ""}${notes ? `What it noticed:\n${notes}` : "It found nothing that needs the person right now."}` };
-}
-
 // One tool the AI asked for. `typed` = everything the person wrote in this chat. Returns { text } for the AI, { error } in plain words, or something for the
 // person: { ask } (yes or no first) or { approve } (a card with the exact words). `deps` (lib/actions/chat.js) holds what needs the server, so tests can pretend.
 export async function runServerTool({ name, args, typed = "", approved = false, tzOffset = 0 }, who, deps) {
@@ -176,7 +167,6 @@ export async function runServerTool({ name, args, typed = "", approved = false, 
     case "create_workflow": return createWorkflow(args, who, deps);
     case "remember": return remember(args, who);
     case "add_invoice": return addInvoice(args, who, typed);
-    case "proactive_agent": return proactiveAgent(args, who, deps, tzOffset);
     case "create_agent": {
       const made = await callTool("create_agent", { sentence: args.sentence, tz_offset_minutes: tzOffset }, who, deps);
       return made.error ? { error: made.error } : { text: JSON.stringify(made) };

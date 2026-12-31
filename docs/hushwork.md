@@ -14,7 +14,7 @@ Hushwork has four ways to get work done. Three of them make the same thing, a **
 | You see the plan first? | Yes, a preview to save or edit | Yes, you build it | No, it saves and runs straight away | No plan; just notes |
 | Runs when | When you press Run, or on its schedule | When you press Run, or on its schedule | Once right away, then Run now or its schedule | 9:00, 13:00 and 17:00 your time, plus Look now |
 | Can it write (send, create)? | Yes, each write waits for Approve (Manual) or runs (Auto) | Same as Workspace | Writes wait for Approve; scheduled runs only write if you tick "Let it write by itself" | Never. Read only |
-| Main code | `components/app/Workspace.js`, `Composer.js`, `lib/ai/preview.js` | `components/app/Builder.js`, `lib/step-rows.js`, `lib/steps.js` | `lib/agents/create.js`, `lib/actions/agents.js`, `components/app/AgentMaker.js` | `lib/agent/brain.js`, `check.js`, `runner.js`, `components/app/AgentPanel.js` |
+| Main code | `components/app/Workspace.js`, `Composer.js`, `lib/ai/preview.js` | `components/app/Builder.js`, `lib/step-rows.js`, `lib/steps.js` | `lib/agents/create.js`, `lib/actions/agents.js`, `components/app/AgentMaker.js` | `lib/agent/check.js` (gatherData, used by the chat), removed in D-065 |
 | Setup SQL | `workflows.sql` | `workflows.sql` | `agents.sql` (adds the `kind` column) | `agent.sql` (the `agent_state` table) |
 
 All paths are under `hushwork-app/` unless they start with `supabase/`.

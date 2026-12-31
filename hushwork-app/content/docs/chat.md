@@ -2,14 +2,21 @@
 
 The chat is the home page of Hushwork. You describe a job, and it does all the steps: it plans, reads your files and apps, does the work, checks it and hands you the result.
 
-## Two modes
+## The desk
 
-The switch at the top of the chat has two modes.
+The chat page has three parts.
 
-- **Chat**: you lead. Give it a job and it does it.
-- **Proactive agent**: it goes first. Press **Brief me now** and it looks across all your connected apps at once, tells you what needs you (most urgent first), and prepares the replies, tasks and workflows. Each answer ends with up to 3 next moves as buttons. Your always-on agent's latest notes are shown here too, and the chat knows them.
+- **Left: Agent, Channels and Bots.** The **Agent** channel is your proactive agent and opens first. Press **Brief me now** and it looks across all your connected apps, tells you what needs you, and prepares the work. Each answer ends with up to 3 next moves as buttons. Every other job gets its own **channel**. **Bots** are your own helpers (see below).
+- **Middle:** the conversation.
+- **Right: Needs you and Tasks.** **Needs you** shows a question or approval waiting in the chat, tasks that wait on you, and every step of your agents and workflows that waits for **Approve** on the Runs page. **Tasks** is the list the agent keeps for work that cannot finish at once. You can add your own, change a status or tick one off.
 
-Hushwork remembers the mode you used last in this browser. A link to `/app?mode=agent` opens the proactive agent.
+On a smaller screen, the buttons at the top of the chat open the left and right parts.
+
+## Bots
+
+A bot is Hushwork with your own instructions and only the tools you pick, like a small GPT. Press **+** next to **Bots**, give it a name, instructions and tools, and press **Make bot**. You can also ask the agent: "Make me a bot that writes release notes from my GitHub." A bot still asks before it changes or sends anything. Every bot can also plan, keep tasks and use playbooks.
+
+Channels, tasks and bots are kept in this browser only.
 
 ## Making things in Hushwork
 
@@ -19,7 +26,7 @@ The chat can make things in your Hushwork account, each after you say yes on a c
 - **An agent** that repeats a job on a schedule.
 - **A fact to remember** (Settings > Memory), which every AI step can use.
 - **An invoice in Get Paid**, which then reminds the client. It only uses a client email address you typed in the chat.
-- **Your proactive agent**: switch it on or off, or ask it to look now.
+- **A task** on your task list, and **a bot**.
 
 ## What you can ask
 

@@ -522,7 +522,7 @@ test("Get Paid: the actions ask who is calling first, the core never decides tha
 test("the chat: every action asks who is calling first, and only the person's button can approve", () => {
   const action = files.find((file) => file.name === "lib/actions/chat.js").text;
   const bodies = action.split("export async function ").slice(1);
-  assert.equal(bodies.length, 3);
+  assert.equal(bodies.length, 4);
   for (const body of bodies) assert.match(body.split("\n")[1], /const user = await requireUser\(\);/);
   const tools = files.find((file) => file.name === "lib/chat/server-tools.js").text;
   assert.equal(tools.split('"approve_step"').length - 1, 1, "approve_step is called in decideStep and nowhere else");

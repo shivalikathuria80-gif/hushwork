@@ -22,7 +22,7 @@ test("every skill is short, belongs to a category, and its own example picks it"
 test("one request fits the free AI plan, and every step is answered", () => {
   const longest = [...SKILLS].sort((a, b) => b.how.length - a.how.length)[0];
   // the proactive mode is the biggest: its own lines and three of the agent's notes
-  const system = systemText({ mode: "proactive", notes: Array(3).fill({ title: "t".repeat(80), why: "w".repeat(200) }), asked: longest.ask, folder: { name: "x", files: Array(200).fill("a file name.docx") }, plan: Array(15).fill({ text: "step ".repeat(30), done: false }) });
+  const system = systemText({ mode: "proactive", tasks: Array(12).fill({ id: "abcdefgh", title: "t".repeat(80), status: "needs_you" }), asked: longest.ask, folder: { name: "x", files: Array(200).fill("a file name.docx") }, plan: Array(15).fill({ text: "step ".repeat(30), done: false }) });
   const messages = [{ role: "user", content: "do it" }];
   for (let i = 0; i < 12; i += 1) messages.push({ role: "assistant", content: "", tool_calls: [{ id: `c${i}`, function: { name: "read_file", arguments: JSON.stringify({ path: "a.txt" }) } }] }, { role: "tool", tool_call_id: `c${i}`, content: "word ".repeat(1200) });
   const kept = fit(cleanMessages(messages));
@@ -160,9 +160,10 @@ test("the AI can never approve, and a web address it made up is asked about firs
 });
 
 test("proactive mode: its own instructions and the agent's notes as data; NEXT lines become buttons", () => {
-  const system = systemText({ mode: "proactive", notes: [{ title: "Invoice <104> is late", why: "Ana owes 1,200" }] });
+  const system = systemText({ mode: "proactive", tasks: [{ id: "t1", title: "Chase <Ana>", status: "needs_you" }, { id: "t2", title: "Old", status: "done" }] });
   assert.match(system, /PROACTIVE AGENT/);
-  assert.match(system, /Invoice ‹104› is late/);
+  assert.match(system, /\[t1\] Chase ‹Ana› \(needs_you\)/);
+  assert.doesNotMatch(system, /Old/);
   assert.doesNotMatch(systemText({}), /PROACTIVE/);
   assert.deepEqual(nextMoves("Done.\n\nNEXT: Draft the reminder to Ana\n- **NEXT:** Make it a weekly agent\nNEXT: a\nNEXT: b"), { text: "Done.", next: ["Draft the reminder to Ana", "Make it a weekly agent", "a"] });
   assert.deepEqual(nextMoves("No moves here."), { text: "No moves here.", next: [] });
@@ -170,8 +171,8 @@ test("proactive mode: its own instructions and the agent's notes as data; NEXT l
 
 test("every tool that makes something in the workspace waits for a yes, and its card says what", () => {
   for (const name of ["create_agent", "create_workflow", "remember", "add_invoice", "write_file", "edit_file", "move_files", "delete_files"]) assert.equal(needsYes(findTool(name), {}), true, name);
-  assert.equal(needsYes(findTool("proactive_agent"), { what: "look_now" }), false);
-  assert.equal(needsYes(findTool("proactive_agent"), { what: "turn_on" }), true);
+  assert.equal(needsYes(findTool("create_bot"), {}), true);
+  assert.equal(needsYes(findTool("add_task"), {}), false);
   assert.equal(needsYes(findTool("scan_apps"), {}), false);
   assert.match(cardFor(findTool("add_invoice"), { client_name: "Ana", client_email: "ana@example.com", amount: "1200", currency: "USD", due_on: "2026-12-01", from_name: "Sam" }).body, /Ana \(ana@example\.com\)[\s\S]*USD 1200, due 2026-12-01/);
   assert.equal(cardFor(findTool("remember"), { name: "Rate", fact: "I charge 80 an hour" }).body, "Rate: I charge 80 an hour");
@@ -203,8 +204,20 @@ test("workspace tools: invoices only to an address the person typed, facts and w
   assert.deepEqual(inserted.at(-1), { table: "workflow_memories", row: { scope: "general", key: "Rate", value: "80 an hour" } });
   const made = await runServerTool({ name: "create_workflow", args: { sentence: "Every Friday sum up my week" } }, who, { makeWorkflow: async () => ({ id: "7", name: "Week", steps: 3, ai: true }) });
   assert.match(made.text, /\/app\/builder\?draft=7/);
-  const looked = await runServerTool({ name: "proactive_agent", args: { what: "look_now" } }, who, { agent: async () => ({ ok: true, notes: [{ title: "Invoice late", why: "Ana", ask: "Remind Ana" }] }) });
-  assert.match(looked.text, /Invoice late/);
   const scan = await runServerTool({ name: "scan_apps", args: {} }, who, { scanApps: async () => [{ name: "Calendar", text: "9:00 Call" }], connectedApps: async () => ({ connected: ["Google Calendar"], more: ["Slack"] }) });
   assert.match(scan.text, /Connected: Google Calendar[\s\S]*== Calendar ==/);
+});
+
+test("bots: the person's instructions replace the proactive lines, and the AI sees only the bot's tools", async () => {
+  const { cleanBot } = await import("./brain.js");
+  const bot = cleanBot({ name: "Rockbot", instructions: "Write release notes from my GitHub.", tools: ["read_app", "write_file", "approve_step", "create_bot"] });
+  assert.deepEqual(bot.tools, ["update_plan", "add_task", "update_task", "use_skill", "read_app", "write_file"]);
+  assert.equal(cleanBot({ name: "", instructions: "x" }), null);
+  const system = systemText({ mode: "proactive", bot });
+  assert.match(system, /YOU ARE THE BOT "Rockbot"/);
+  assert.doesNotMatch(system, /PROACTIVE AGENT/);
+  resetResting();
+  let sent;
+  await askChat({ ai: { provider: "groq", key: "k" }, system: "s", messages: [], only: bot.tools, fetchImpl: async (url, init) => { sent = JSON.parse(init.body); return new Response(JSON.stringify({ choices: [{ message: { content: "", tool_calls: [{ id: "1", function: { name: "delete_files", arguments: "{}" } }, { id: "2", function: { name: "read_app", arguments: '{"app":"inbox"}' } }] } }] }), { status: 200 }); } }).then((answer) => assert.deepEqual(answer.calls.map((one) => one.name), ["read_app"]));
+  assert.deepEqual(sent.tools.map((one) => one.function.name).sort(), [...bot.tools].sort());
 });

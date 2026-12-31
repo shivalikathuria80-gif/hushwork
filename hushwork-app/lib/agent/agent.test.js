@@ -107,7 +107,7 @@ test("runDueAgents: a row another clock call already took is skipped, a crash is
   assert.deepEqual(await runDueAgents({ admin: pretendAdmin([], { loadError: { code: "42P01" } }), check: async () => ({ ok: true }) }), { ok: false, looked: 0 });
 });
 
-test("the agent's email says only that something was noticed: no note text, to the person's own address, and the clock looks only after the pause switch", async () => {
+test("the agent's email says only that something was noticed: no note text, to the person's own address, and the clock takes no looks any more", async () => {
   const fs = await import("node:fs");
   const notify = fs.readFileSync(new URL("../schedule-notify.js", import.meta.url), "utf8");
   const agentPart = notify.slice(notify.indexOf("// ---- THE HUSHWORK AGENT")).replace(/\/\/.*$/gm, "");
@@ -116,7 +116,7 @@ test("the agent's email says only that something was noticed: no note text, to t
   assert.ok(agentPart.includes("details: agentText(count,"), "built only from how many notes there are and the site address");
   assert.ok(!/\.title|\.why|\.ask/.test(agentPart), "never a note's words");
   const tick = fs.readFileSync(new URL("../schedule-tick.js", import.meta.url), "utf8");
-  assert.ok(tick.indexOf("isPaused(admin)") < tick.indexOf("runDueAgents("), "a paused app takes no looks");
+  assert.ok(!tick.includes("runDueAgents("), "the clock no longer takes looks by itself (D-065): the chat's Agent channel looks when asked");
 });
 
 test("runDueAgents: past the clock call's deadline no new look starts, and the agent is not claimed (so it is still due next minute)", async () => {

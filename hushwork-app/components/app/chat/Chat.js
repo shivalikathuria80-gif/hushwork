@@ -9,11 +9,12 @@ import { CATEGORIES, SKILLS, findSkill } from "@/lib/chat/skills";
 import { CHAT_LIMITS, nextMoves } from "@/lib/chat/brain";
 import Markdown from "./Markdown";
 import Approval from "./Approval";
+import { BotEditor, DeskPanel, DeskRail } from "./Desk";
 import { useChat } from "./useChat";
 
-// The Hushwork chat (/app). useChat.js does the work; this file only shows it. Two modes: Chat (the person leads) and Proactive agent (the always-on
-// agent leads: it looks across the apps, says what needs them and prepares the work). `children` is the agent's card (what it noticed at its last look),
-// shown in an empty proactive chat: its "Do this" puts the request in the box below. `aiName` = which AI company reads the chat, for the line under the box.
+// The agent desk (/app). useChat.js does the work; this file only shows it. Three columns: channels and bots (Desk.js), the conversation, and
+// "Needs you" with the task list (Desk.js). The Agent channel is the focus: it goes first, looks across the connected apps and prepares the work.
+// Below 1024px the left column, and below 1536px the right one, open as drawers from the top bar. `aiName` = which AI company reads the chat.
 const IDEAS = ["bank-reconcile", "contract-review", "tidy-folder", "presentation"];
 const base = (path) => String(path ?? "").split("/").at(-1);
 const many = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -39,7 +40,9 @@ function describe({ name, args = {} }) {
     case "create_workflow": return ["Workflow", "Saved a workflow"];
     case "remember": return ["Brain", `Remembered: ${String(args.name ?? "a fact").slice(0, 60)}`];
     case "add_invoice": return ["Receipt", `Added an invoice for ${String(args.client_name ?? "a client").slice(0, 50)} to Get Paid`];
-    case "proactive_agent": return ["Bot", args.what === "turn_on" ? "Switched the proactive agent on" : args.what === "turn_off" ? "Switched the proactive agent off" : "Asked the proactive agent to look now"];
+    case "add_task": return ["ListChecks", `Added a task: ${String(args.title ?? "").slice(0, 60)}`];
+    case "update_task": return ["ListChecks", `Updated a task${args.status ? `: ${String(args.status).replace("_", " ")}` : ""}`];
+    case "create_bot": return ["Bot", `Made the bot ${String(args.name ?? "").slice(0, 40)}`];
     default: return ["Workflow", "Looked at your agents and runs"];
   }
 }
@@ -173,23 +176,27 @@ function SkillPicker({ dialog, chosen, onPick }) {
 const small = "inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm text-mute transition-colors duration-120 hover:bg-raised hover:text-ink disabled:opacity-50 md:min-h-9";
 
 const BRIEF = "Brief me: look across my apps and tell me what needs me today, most urgent first. Then offer to handle it.";
-const MODES = [["standard", "MessageSquare", "Chat"], ["proactive", "Radar", "Proactive agent"]];
 
-export default function Chat({ userId, aiName = "", children }) {
+export default function Chat({ userId, aiName = "" }) {
   const work = useChat(userId);
   const { chat, chats, folder, locked, status, problem, card, busy } = work;
   const [text, setText] = useState("");
   const [files, setFiles] = useState([]);
   const [windows, setWindows] = useState(false);
-  const box = useRef(null); const picker = useRef(null); const skills = useRef(null); const history = useRef(null);
+  const [side, setSide] = useState(null); // "rail" or "panel": the drawer open on a small screen
+  const [editing, setEditing] = useState(null); // the bot in the editor (null = a new one)
+  const box = useRef(null); const picker = useRef(null); const skills = useRef(null); const botDialog = useRef(null);
+  const bot = chat?.botId ? work.bots.find((one) => one.id === chat.botId) ?? null : null;
+  const editBot = (one) => { setEditing(one); setSide(null); requestAnimationFrame(() => botDialog.current?.showModal()); };
+  const addTask = (title) => work.saveTask({ id: Math.random().toString(36).slice(2, 8), title: title.slice(0, 120), details: "", status: "todo", chatId: null, made: Date.now(), notes: [] });
+  const needCount = (card ? 1 : 0) + work.tasks.filter((one) => one.status === "needs_you").length;
   const messages = chat?.messages ?? [];
   const turns = toTurns(messages);
   const skill = findSkill(chat?.skill);
-  const proactive = chat?.mode === "proactive";
+  const proactive = chat?.mode === "proactive" && !bot;
   // The suggested next moves of the newest answer, as buttons (the AI writes them as NEXT: lines, see lib/chat/brain.js).
   const lastText = messages.findLast((one) => one.role === "assistant" && one.content && !one.tool_calls)?.content ?? "";
   const moves = !busy && !card && messages.at(-1)?.role === "assistant" ? nextMoves(lastText).next : [];
-  const switchMode = (mode) => { if (busy || mode === (chat?.mode ?? "standard")) return; work.newChat(mode); requestAnimationFrame(() => box.current?.focus()); };
 
   const fill = (words) => { setText(String(words ?? "").slice(0, CHAT_LIMITS.messageMax)); requestAnimationFrame(() => box.current?.focus()); };
   useEffect(() => { // /app?ask=... fills the box; it is never sent by itself, because anybody can write a link
@@ -215,6 +222,8 @@ export default function Chat({ userId, aiName = "", children }) {
 
   return (
     <FillContext value={fill}>
+      <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] 2xl:grid-cols-[15rem_minmax(0,1fr)_21rem]">
+      <div className="sticky top-0 hidden h-dvh border-r border-line lg:block"><DeskRail work={work} onNewBot={() => editBot(null)} onEditBot={editBot} /></div>
       <main
         id="main" className="mx-auto flex min-h-[calc(100dvh-3.5rem)] w-full max-w-3xl flex-col px-5 sm:px-8 lg:min-h-dvh"
         onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
@@ -227,39 +236,41 @@ export default function Chat({ userId, aiName = "", children }) {
           if (directory) { if (!busy) work.dropFolder(directory); } else attach(dropped);
         }}
       >
-        <div className="flex flex-wrap items-center justify-between gap-2 py-3">
-          <details ref={history} className="relative min-w-0" onKeyDown={(event) => { if (event.key === "Escape") history.current.open = false; }}>
-            <summary className={`${small} max-w-full cursor-pointer list-none [&::-webkit-details-marker]:hidden`}><Icon name="History" size={16} /><span className="truncate">{chat?.title || "Chats"}</span><Icon name="ChevronDown" size={14} /></summary>
-            <ul className="absolute left-0 top-full z-20 mt-1 max-h-80 w-[min(22rem,calc(100vw-2.5rem))] overflow-y-auto rounded-2xl border border-line bg-surface p-2 shadow-lg">
-              {chats.length === 0 && <li className="px-3 py-2 text-sm text-mute">Your chats show here. They are kept in this browser only.</li>}
-              {chats.map((one) => (
-                <li key={one.id} className="flex items-center">
-                  <button type="button" onClick={() => { history.current.open = false; work.openChat(one); }} className={`min-h-11 min-w-0 flex-1 truncate rounded-xl px-3 text-left text-sm hover:bg-raised ${one.id === chat?.id ? "font-medium text-accent-text" : ""}`}>{one.title || "Chat"}</button>
-                  <button type="button" onClick={() => work.removeChat(one.id)} aria-label={`Delete the chat ${one.title}`} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-mute hover:bg-raised hover:text-error"><Icon name="Trash" size={16} /></button>
-                </li>
-              ))}
-            </ul>
-          </details>
-          <div role="group" aria-label="Chat mode" className="flex items-center gap-1 rounded-2xl border border-line bg-surface p-1">
-            {MODES.map(([mode, icon, name]) => {
-              const on = (chat?.mode ?? "standard") === mode;
-              return <button key={mode} type="button" aria-pressed={on} disabled={busy} onClick={() => switchMode(mode)} className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm transition-colors duration-120 disabled:opacity-50 md:min-h-9 ${on ? "bg-accent-subtle font-medium text-accent-text" : "text-mute hover:bg-raised hover:text-ink"}`}><Icon name={icon} size={16} fallback="Bot" />{name}</button>;
-            })}
+        <div className="sticky top-14 z-10 -mx-5 flex items-center gap-2 border-b border-line bg-bg/95 px-5 py-2.5 backdrop-blur sm:-mx-8 sm:px-8 lg:top-0">
+          <button type="button" onClick={() => setSide("rail")} aria-label="Channels and bots" className={`${small} lg:hidden`}><Icon name="MessageSquare" size={18} /></button>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            {chat?.main ? <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-accent text-on-accent"><Icon name="Radar" size={16} /></span>
+              : bot ? <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-raised text-sm font-semibold text-accent-text">{bot.name.slice(0, 1).toUpperCase()}</span>
+              : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-raised text-mute" aria-hidden="true">#</span>}
+            <div className="min-w-0">
+              <p className="truncate font-semibold">{chat?.main ? "Agent" : bot ? bot.name : chat?.title || "New channel"}</p>
+              <p className="truncate text-xs text-mute">{chat?.main ? "Your proactive agent. It looks across your apps and prepares the work." : bot ? bot.about || "Your bot" : "A channel for one job"}</p>
+            </div>
           </div>
-          {messages.length > 0 && <button type="button" onClick={() => { work.newChat(); box.current?.focus(); }} className={small}><Icon name="Plus" size={16} />New chat</button>}
+          {chat?.main && messages.length > 0 && <button type="button" disabled={busy} onClick={() => work.openChat({ ...chat, messages: [], plan: [], title: "Agent" })} className={small} title="Clear the Agent channel"><Icon name="RotateCcw" size={16} /><span className="max-sm:sr-only">Fresh start</span></button>}
+          {!chat?.main && <button type="button" disabled={busy} onClick={() => { work.newChat(); box.current?.focus(); }} className={small}><Icon name="Plus" size={16} /><span className="max-sm:sr-only">New channel</span></button>}
+          <button type="button" onClick={() => setSide("panel")} className={`${small} relative 2xl:hidden`} aria-label={`Needs you and tasks${needCount ? `, ${needCount} need you` : ""}`}><Icon name="ListChecks" size={18} /><span className="max-sm:sr-only">Tasks</span>{needCount > 0 && <span className="rounded-full bg-accent px-1.5 text-xs font-semibold tabular-nums text-on-accent">{needCount}</span>}</button>
         </div>
 
         <div className="flex-1 pb-6">
-          {messages.length === 0 && proactive ? (
+          {messages.length === 0 && bot ? (
+            <div className="pt-[8vh] text-center">
+              <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-accent-subtle text-2xl font-bold text-accent-text">{bot.name.slice(0, 1).toUpperCase()}</span>
+              <h1 tabIndex={-1} className="mt-4 text-[length:clamp(1.5rem,2.2vw,2rem)] font-bold tracking-[-0.01em]">{bot.name}</h1>
+              {bot.about && <p className="mx-auto mt-2 max-w-[52ch] text-[15px] text-mute">{bot.about}</p>}
+              <p className="mx-auto mt-4 max-w-[60ch] whitespace-pre-wrap rounded-2xl border border-line bg-surface p-4 text-left text-sm text-mute">{bot.instructions}</p>
+              <Btn variant="secondary" icon="Pencil" className="mt-4" onClick={() => editBot(bot)}>Edit bot</Btn>
+            </div>
+          ) : messages.length === 0 && proactive ? (
             <div className="pt-[5vh]">
-              <h1 tabIndex={-1} className="text-center text-[length:clamp(1.75rem,2.6vw,2.25rem)] font-bold leading-[1.15] tracking-[-0.01em]">Your proactive agent</h1>
-              <p className="mx-auto mt-3 max-w-[54ch] text-center text-[15px] text-mute">It goes first. It looks across your connected apps, tells you what needs you, and prepares the replies, tasks and workflows. You approve anything that sends or creates.</p>
+              <h1 tabIndex={-1} className="text-center text-[length:clamp(1.75rem,2.6vw,2.25rem)] font-bold leading-[1.15] tracking-[-0.01em]">What needs you today?</h1>
+              <p className="mx-auto mt-3 max-w-[54ch] text-center text-[15px] text-mute">Your agent goes first. It looks across your connected apps, tells you what needs you, keeps a task list and prepares the replies, workflows and bots. You approve anything that sends or creates.</p>
               <div className="mt-6 flex flex-wrap justify-center gap-2">
                 <Btn icon="Radar" disabled={busy || !chat} onClick={() => work.send(BRIEF)}>Brief me now</Btn>
-                <Btn variant="secondary" icon="Workflow" disabled={busy || !chat} onClick={() => fill("Look at my apps and find work I repeat every week. Suggest agents or workflows for it, and save the ones I pick.")}>Find work to automate</Btn>
+                <Btn variant="secondary" icon="Workflow" disabled={busy || !chat} onClick={() => fill("Look at my apps and find work I repeat every week. Suggest agents, workflows or bots for it, and save the ones I pick.")}>Find work to automate</Btn>
+                <Btn variant="secondary" icon="Bot" disabled={busy || !chat} onClick={() => fill("Make me a bot that ")}>Make a bot</Btn>
               </div>
-              <div className="mt-8">{children}</div>
-              <p className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-mute">
+              <p className="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-mute">
                 <Link href="/app/connections" className="font-medium text-accent-text hover:underline">Connect more apps</Link>
                 <Link href="/app/workflows" className="font-medium text-accent-text hover:underline">Your saved workflows</Link>
               </p>
@@ -274,7 +285,7 @@ export default function Chat({ userId, aiName = "", children }) {
                 ))}
               </ul>
               <p className="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-mute">
-                <button type="button" onClick={() => switchMode("proactive")} className="font-medium text-accent-text hover:underline">Let the proactive agent look first</button>
+                <button type="button" disabled={busy} onClick={work.openMain} className="font-medium text-accent-text hover:underline">Let the agent look first</button>
                 <Link href="/app/workflows" className="font-medium text-accent-text hover:underline">Your saved workflows</Link>
                 {windows && <a href="/download/Hushwork.exe" download className="font-medium text-accent-text hover:underline">Get the Windows app</a>}
               </p>
@@ -323,7 +334,7 @@ export default function Chat({ userId, aiName = "", children }) {
             )}
             <label htmlFor="chat-box" className="sr-only">Message Hushwork</label>
             <textarea
-              id="chat-box" ref={box} value={text} rows={1} maxLength={CHAT_LIMITS.messageMax} placeholder={folder ? `Ask for anything in ${folder.name}` : proactive ? "Ask your agent, or press Brief me now" : "Describe the job"}
+              id="chat-box" ref={box} value={text} rows={1} maxLength={CHAT_LIMITS.messageMax} placeholder={folder ? `Ask for anything in ${folder.name}` : bot ? `Message ${bot.name}` : proactive ? "Ask your agent anything, or press Brief me now" : "Describe the job"}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) submit(event); }}
               onPaste={(event) => { if (event.clipboardData.files.length) { event.preventDefault(); attach([...event.clipboardData.files]); } }}
@@ -344,6 +355,18 @@ export default function Chat({ userId, aiName = "", children }) {
         </div>
         <SkillPicker dialog={skills} chosen={chat?.skill} onPick={(one) => { work.setSkill(one.id); skills.current?.close(); if (!text.trim()) fill(one.ask); }} />
       </main>
+      <div className="sticky top-0 hidden h-dvh border-l border-line 2xl:block"><DeskPanel work={work} onAddTask={addTask} /></div>
+      </div>
+      {side && (
+        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={side === "rail" ? "Channels and bots" : "Needs you and tasks"} onKeyDown={(event) => { if (event.key === "Escape") setSide(null); }}>
+          <button type="button" aria-label="Close" onClick={() => setSide(null)} className="absolute inset-0 bg-black/40" />
+          <div className={`absolute inset-y-0 flex w-[min(22rem,88vw)] flex-col bg-bg shadow-lg ${side === "rail" ? "left-0 border-r" : "right-0 border-l"} border-line`}>
+            <div className="flex justify-end p-2"><button type="button" autoFocus onClick={() => setSide(null)} aria-label="Close" className="grid h-11 w-11 place-items-center rounded-xl text-mute hover:bg-raised hover:text-ink"><Icon name="X" size={18} /></button></div>
+            <div className="min-h-0 flex-1">{side === "rail" ? <DeskRail work={work} onPick={() => setSide(null)} onNewBot={() => editBot(null)} onEditBot={editBot} /> : <DeskPanel work={work} onAddTask={addTask} />}</div>
+          </div>
+        </div>
+      )}
+      <BotEditor key={editing?.id ?? "new"} dialog={botDialog} bot={editing} onSave={work.saveBot} onDelete={work.removeBot} />
     </FillContext>
   );
 }

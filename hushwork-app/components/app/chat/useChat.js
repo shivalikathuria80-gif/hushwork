@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call } from "../dev/bits";
 import { chatDecide, chatStep, chatTool } from "@/lib/actions/chat";
-import { CHAT_LIMITS, cardFor, findTool, needsYes, unfinished, unproven } from "@/lib/chat/brain";
+import { BOT_LIMITS, CHAT_LIMITS, TASK_STATES, botTools, cardFor, findTool, needsYes, unfinished, unproven } from "@/lib/chat/brain";
 import { makeFolder, openScratch } from "@/lib/chat/folder";
 import { ATTACHED, runPageTool } from "@/lib/chat/page-tools";
 import { openStore } from "@/lib/chat/store";
@@ -12,8 +12,12 @@ import { openStore } from "@/lib/chat/store";
 // until it answers without asking for a tool. Everything that changes the person's folder or sends something stops at a card and waits for them.
 const STEPS_MAX = 24; // then it pauses and offers Continue, so a confused AI cannot use up the whole day's allowance
 const WAITS_MAX = 8;
-// mode: "standard" (you lead) or "proactive" (the always-on agent leads: it looks across the apps first and offers next moves).
-const fresh = (mode = "standard") => ({ id: crypto.randomUUID(), title: "", at: 0, messages: [], plan: [], folder: null, skill: "", mode });
+// mode: "standard" (you lead) or "proactive" (the agent leads: it looks across the apps first and offers next moves). botId: a chat with one of the person's bots.
+// The main channel (main: true, id "agent") is the proactive agent: it is never thrown away and is what the page opens first.
+const fresh = (mode = "standard", botId = null) => ({ id: crypto.randomUUID(), title: "", at: 0, messages: [], plan: [], folder: null, skill: "", mode, botId });
+const MAIN = { id: "agent", main: true, title: "Agent", mode: "proactive" };
+const mainChat = () => ({ ...fresh("proactive"), ...MAIN });
+const shortId = () => Math.random().toString(36).slice(2, 8);
 // What a tool call would put in front of other people, and what the numbers in it are checked against.
 const wordsOf = ({ name, args }) => (name === "write_file" ? args.content : name === "edit_file" ? args.replace : name === "do_in_app" ? `${args.title ?? ""}\n${args.details ?? ""}` : "");
 const evidence = (messages) => messages.filter((one) => one.role !== "assistant").map((one) => one.content);
@@ -28,6 +32,10 @@ export function useChat(userId) {
   const [status, setStatus] = useState(null); // { text, until? } while it works
   const [problem, setProblem] = useState(null); // { text, more } more = Continue makes sense
   const [card, setCard] = useState(null); // the approval that is waiting
+  const [tasks, setTasks] = useState([]); // the task list the agent keeps (and the person can tick)
+  const [bots, setBots] = useState([]); // the person's own bots
+  const tasksNow = useRef([]); const botsNow = useRef([]);
+  useEffect(() => { tasksNow.current = tasks; botsNow.current = bots; }, [tasks, bots]);
   const now = useRef({ chat: null, folder: null, scratch: null, stop: null, allowAll: false, answer: null });
 
   const show = useCallback((change) => { now.current.chat = { ...now.current.chat, ...change }; setChat(now.current.chat); }, []);
@@ -44,7 +52,6 @@ export function useChat(userId) {
 
   const open = useCallback(async (next) => {
     now.current.stop?.abort(); now.current.answer?.(false);
-    try { localStorage.setItem("hushwork-chat-mode", next.mode === "proactive" ? "proactive" : "standard"); } catch { /* private window */ }
     now.current.chat = next; now.current.folder = null; now.current.scratch = null; now.current.allowAll = false;
     setChat(next); setFolder(null); setLocked(null); setProblem(null); setStatus(null); setCard(null);
     if (!next.folder) return;
@@ -55,11 +62,12 @@ export function useChat(userId) {
 
   useEffect(() => {
     let gone = false;
-    // The mode last used in this browser, or the one a link asks for (/app?mode=agent).
+    // The agent's main channel opens first; /app?mode=chat opens a new plain chat instead.
     const asked = new URL(window.location.href).searchParams.get("mode");
-    let last = null; try { last = localStorage.getItem("hushwork-chat-mode"); } catch { /* private window */ }
-    queueMicrotask(() => { if (!gone) open(fresh(asked === "agent" ? "proactive" : asked === "chat" ? "standard" : last === "proactive" ? "proactive" : "standard")); });
-    store.list().then((list) => { if (!gone) setChats(list); }).catch(() => {});
+    store.list().then((list) => { if (gone) return; setChats(list); open(asked === "chat" ? fresh() : list.find((one) => one.main) ?? mainChat()); })
+      .catch(() => { if (!gone) open(asked === "chat" ? fresh() : mainChat()); });
+    store.tasks().then((list) => { if (!gone) setTasks(list); }).catch(() => {});
+    store.bots().then((list) => { if (!gone) setBots(list); }).catch(() => {});
     // The Windows app hands over a folder that was dropped on it or opened with it (desktop/Hushwork.cs).
     const bridge = window.chrome?.webview;
     const handed = (event) => { const handle = event.additionalObjects?.[0]; if (handle?.kind === "directory") takeFolder(handle); };
@@ -87,9 +95,43 @@ export function useChat(userId) {
     });
   }, []);
 
+  // The tools that change the desk itself (the task list and the bots), kept in this browser with the chats.
+  const saveTask = useCallback(async (task) => {
+    const next = { ...task, at: Date.now() };
+    setTasks((list) => [next, ...list.filter((one) => one.id !== next.id)]);
+    await store.saveTask(next).catch(() => {});
+    return next;
+  }, [store]);
+  const runDeskTool = useCallback(async (name, args) => {
+    const status = TASK_STATES.includes(args.status) ? args.status : null;
+    if (name === "add_task") {
+      const title = String(args.title ?? "").trim().slice(0, 120);
+      if (!title) return { text: "Give the task a title.", failed: true };
+      const task = await saveTask({ id: shortId(), title, details: String(args.details ?? "").slice(0, 600), status: status ?? "todo", chatId: now.current.chat.id, made: Date.now(), notes: [] });
+      return { text: `Added task [${task.id}] "${title}" (${task.status}).` };
+    }
+    if (name === "update_task") {
+      const want = String(args.id ?? "").replace(/[[\]]/g, "").trim();
+      const task = (await store.tasks().catch(() => [])).find((one) => one.id === want) ?? null;
+      if (!task) return { text: `There is no task [${want}]. Use an id from the open tasks list.`, failed: true };
+      const note = String(args.note ?? "").trim().slice(0, 300);
+      const next = await saveTask({ ...task, status: status ?? task.status, notes: note ? [...(task.notes ?? []), note].slice(-10) : task.notes ?? [] });
+      return { text: `Task [${next.id}] is now ${next.status}.` };
+    }
+    // create_bot: the card was already shown and said yes to
+    const bot = { id: shortId(), name: String(args.name ?? "").trim().slice(0, BOT_LIMITS.name), about: String(args.about ?? "").trim().slice(0, BOT_LIMITS.about), instructions: String(args.instructions ?? "").trim().slice(0, BOT_LIMITS.instructions), tools: botTools(args.tools) ?? [], at: Date.now() };
+    if (!bot.name || !bot.instructions) return { text: "A bot needs a name and instructions.", failed: true };
+    if ((await store.bots().catch(() => [])).length >= BOT_LIMITS.bots) return { text: `The person already has ${BOT_LIMITS.bots} bots. Ask them to delete one first.`, failed: true };
+    await store.saveBot(bot).catch(() => {});
+    setBots((list) => [bot, ...list]);
+    return { text: `Made the bot "${bot.name}". It is in the Bots list on the left; the person can open it there.` };
+  }, [saveTask, store]);
+
   const runTool = useCallback(async ({ name, args }, messages, signal, doubt) => {
     const askAbout = (next) => ask(doubt.length ? { ...next, doubt } : next);
     const tool = findTool(name);
+    if (name === "add_task" || name === "update_task") return runDeskTool(name, args);
+    if (name === "create_bot") return (await ask({ kind: "ask", ...cardFor(tool, args) })) ? runDeskTool(name, args) : { text: "The person said no.", refused: true };
     if (tool.where === "page") {
       now.current.scratch ??= await openScratch(now.current.chat.id);
       return runPageTool(name, args, { folder: now.current.folder, scratch: now.current.scratch, plan: (plan) => show({ plan }) }, askAbout, signal);
@@ -111,7 +153,7 @@ export function useChat(userId) {
       return done?.error ? { text: `It was not done: ${done.error}`, failed: true } : { text: `Done. ${done?.result ?? ""} ${done?.note ?? ""}`.trim() };
     }
     return result?.error ? { text: result.error, failed: true } : { text: result?.text || "Done." };
-  }, [ask, show]);
+  }, [ask, runDeskTool, show]);
 
   const work = useCallback(async () => {
     const stop = new AbortController();
@@ -128,7 +170,9 @@ export function useChat(userId) {
       const at = now.current.folder;
       const top = at ? await at.list("").catch(() => []) : [];
       const answer = await call(async () => chatStep({
-        mode: now.current.chat.mode === "proactive" ? "proactive" : "standard", missing, messages: messages.map(({ role, content, tool_calls, tool_call_id }) => ({ role, content, tool_calls, tool_call_id })), plan, skill,
+        mode: now.current.chat.mode === "proactive" ? "proactive" : "standard", missing,
+        bot: now.current.chat.botId ? botsNow.current.find((one) => one.id === now.current.chat.botId) ?? null : null,
+        tasks: tasksNow.current.filter((one) => one.status !== "done").slice(0, 8).map(({ id, title, status }) => ({ id, title, status })), messages: messages.map(({ role, content, tool_calls, tool_call_id }) => ({ role, content, tool_calls, tool_call_id })), plan, skill,
         now: `${new Date().toLocaleString("en-GB", { dateStyle: "full", timeStyle: "short" })}, ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
         folder: at ? { name: at.name, files: top.map((row) => row.split("  ")[0]) } : null, ownSkills: at ? await at.playbooks() : [],
       }));
@@ -203,8 +247,21 @@ export function useChat(userId) {
     more: () => { if (!now.current.stop) work(); },
     decide: (answer) => now.current.answer?.(answer),
     setSkill: (skill) => show({ skill }),
-    newChat: (mode = now.current.chat?.mode) => open({ ...fresh(mode), folder: now.current.folder ? now.current.chat.folder : null }),
+    newChat: (mode = "standard") => open({ ...fresh(mode), folder: now.current.folder ? now.current.chat.folder : null }),
+    openMain: () => open(chats.find((one) => one.main) ?? mainChat()),
+    openBot: (bot) => open(chats.find((one) => one.botId === bot.id) ?? { ...fresh("standard", bot.id), title: bot.name }),
+    tasks, bots, saveTask,
+    removeTask: async (id) => { setTasks((list) => list.filter((one) => one.id !== id)); await store.removeTask(id).catch(() => {}); },
+    async saveBot(raw) {
+      const bot = { id: raw.id ?? shortId(), name: String(raw.name ?? "").trim().slice(0, BOT_LIMITS.name), about: String(raw.about ?? "").trim().slice(0, BOT_LIMITS.about), instructions: String(raw.instructions ?? "").trim().slice(0, BOT_LIMITS.instructions), tools: botTools(raw.tools) ?? [], at: Date.now() };
+      if (!bot.name || !bot.instructions) return "Give the bot a name and instructions.";
+      if (!raw.id && bots.length >= BOT_LIMITS.bots) return `You can keep up to ${BOT_LIMITS.bots} bots. Delete one first.`;
+      await store.saveBot(bot).catch(() => {});
+      setBots((list) => [bot, ...list.filter((one) => one.id !== bot.id)]);
+      return null;
+    },
+    async removeBot(id) { setBots((list) => list.filter((one) => one.id !== id)); await store.removeBot(id).catch(() => {}); },
     openChat: (one) => open(one),
-    async removeChat(id) { await store.remove(id).catch(() => {}); setChats(await store.list().catch(() => [])); if (now.current.chat.id === id) open(fresh()); },
+    async removeChat(id) { await store.remove(id).catch(() => {}); setChats(await store.list().catch(() => [])); if (now.current.chat.id === id) open(mainChat()); },
   };
 }

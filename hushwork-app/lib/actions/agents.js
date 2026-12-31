@@ -12,7 +12,7 @@ import * as core from "@/lib/run-core";
 import { createAgent as makeAgent } from "@/lib/agents/create";
 
 // The buttons on the Agents page (app/app/agents). An agent is a workflow the person describes in one sentence; see lib/agents/create.js.
-// (Not to be confused with lib/actions/agent.js: that is the always-on Hushwork Agent that leaves notes on the workspace.)
+// (The old always-on Hushwork Agent was removed in D-065; the chat's Agent channel replaces it.)
 // Same habits as every other action: requireUser first, validate, the browser only sends small input and never "who", small answers.
 // Rename and delete are the workflow ones (lib/actions/drafts.js): an agent is a row in the same table.
 
