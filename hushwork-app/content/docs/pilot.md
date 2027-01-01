@@ -29,11 +29,16 @@ Good first tasks: "Open Notepad and write a shopping list: eggs, milk, bread", "
 
 If Pilot needs something from you, such as which file you mean, it asks in the bar and waits for your answer.
 
-## Stop it at any time
+## Take over, or stop it, at any time
 
-- Press **Stop** in the bar.
-- Press **Esc** twice.
-- Move the mouse or click yourself. Pilot notices and stops at once.
+- **Take the mouse.** Move the mouse or click while Pilot works and it pauses at once, so you can do a bit yourself. Press **Resume** in the bar and Pilot looks at the screen again and carries on from there. (In Show me mode, you use the mouse anyway, so nothing pauses.)
+- **Stop.** Press **Stop** in the bar, or press **Esc** twice.
+
+## Pilot is there even when the window is closed
+
+Closing the Hushwork window does not quit Hushwork: it stays as the purple H icon by the clock, so the Pilot shortcut keeps working. Click the icon to open Pilot, double-click it to open the Hushwork window.
+
+Hushwork also starts with Windows, quietly by the clock, so Pilot is ready after a restart. To change that, right-click the icon and untick **Start with Windows**. To quit for real, right-click the icon and choose **Quit Hushwork**.
 
 ## It asks before anything that matters
 

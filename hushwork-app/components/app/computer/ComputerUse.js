@@ -395,7 +395,7 @@ export default function ComputerUse() {
             <li><a href="/download/Hushwork.exe" className="font-medium text-accent-text underline-offset-4 hover:underline">Download Hushwork for Windows</a> and run it. If Windows warns about an unknown app, choose <span className="text-ink">More info</span>, then <span className="text-ink">Run anyway</span>.</li>
             <li>Sign in, then open <span className="text-ink">Computer use</span> in the sidebar.</li>
             <li>Type a task and press <span className="text-ink">Start Pilot</span>, or press <kbd className="rounded border border-line px-1 text-xs text-ink">Ctrl Alt H</kbd> anywhere.</li>
-            <li>To stop it, move the mouse, press <kbd className="rounded border border-line px-1 text-xs text-ink">Esc</kbd> twice, or press Stop.</li>
+            <li>Move the mouse to take over: Pilot pauses until you press Resume. To stop it, press <kbd className="rounded border border-line px-1 text-xs text-ink">Esc</kbd> twice, or press Stop.</li>
           </ol>
           <p className="mt-3 text-xs text-mute"><Link href="/docs/pilot" className="text-accent-text underline-offset-4 hover:underline">Full guide</Link></p>
         </details>

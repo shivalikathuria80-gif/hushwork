@@ -13,7 +13,10 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -37,7 +40,17 @@ static class Program
         };
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        // One Hushwork at a time (it lives by the clock, so opening it again just brings the window forward). A developer's --url copy is separate.
+        bool developer = Array.Exists(args, delegate(string arg) { return arg.StartsWith("--url="); });
+        bool first = true;
+        Mutex one = developer ? null : new Mutex(true, "Local\\Hushwork.Desktop", out first);
+        if (!first)
+        {
+            if (!Array.Exists(args, delegate(string arg) { return arg == "--tray"; })) Native.PostMessage(Native.HWND_BROADCAST, Window.ShowMessage, IntPtr.Zero, IntPtr.Zero);
+            return;
+        }
         Start(args);
+        GC.KeepAlive(one);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)] // so the libraries are looked for only after AssemblyResolve is set
@@ -60,6 +73,11 @@ class Window : Form
     readonly WebView2 view = new WebView2();
     Uri site = new Uri("https://hushwork.in/app");
     string folder;
+    bool startHidden, opened, quitting, toldTray;
+    static Task<CoreWebView2Environment> web;
+    public static readonly int ShowMessage = Native.RegisterWindowMessage("Hushwork.ShowWindow");
+    const string RunKey = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    const string OwnKey = "Software\\Hushwork";
 
     public Window(string[] args)
     {
@@ -67,6 +85,7 @@ class Window : Form
         {
             Uri other;
             if (arg.StartsWith("--url=") && Uri.TryCreate(arg.Substring(6), UriKind.Absolute, out other) && other.Scheme == "http" && other.Host == "localhost") site = other; // for developers: this computer only
+            else if (arg == "--tray") startHidden = true; // started with Windows: wait by the clock, window hidden
             else if (Directory.Exists(arg)) folder = Path.GetFullPath(arg);
         }
         Text = "Hushwork";
@@ -82,18 +101,59 @@ class Window : Form
         Load += delegate { Open(); };
     }
 
+    // The browser engine both the window and Pilot use (same sign-in). Made once; Pilot can use it while the window is still hidden.
+    static Task<CoreWebView2Environment> WebEngine()
+    {
+        if (web == null || web.IsFaulted) web = MakeWebEngine();
+        return web;
+    }
+
+    static async Task<CoreWebView2Environment> MakeWebEngine()
+    {
+        string loader = Path.Combine(Program.Home, "WebView2Loader.dll");
+        Directory.CreateDirectory(Program.Home);
+        byte[] wanted = Program.Resource("WebView2Loader.dll");
+        try { File.WriteAllBytes(loader, wanted); } catch (IOException) { } // another Hushwork window is using it: it is the same file
+        CoreWebView2Environment.SetLoaderDllFolderPath(Program.Home);
+        CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Home, "WebView"));
+        Program.Web = environment;
+        return environment;
+    }
+
+    // Started with Windows: no window, only the icon by the clock and Pilot's shortcut. The window loads the first time it is shown.
+    protected override void SetVisibleCore(bool value)
+    {
+        if (startHidden)
+        {
+            startHidden = false;
+            if (!IsHandleCreated) CreateHandle();
+            base.SetVisibleCore(false);
+            WarmUp();
+            return;
+        }
+        base.SetVisibleCore(value);
+    }
+
+    async void WarmUp()
+    {
+        try { await WebEngine(); } catch (Exception) { } // tried again when the window or Pilot opens
+    }
+
+    void ShowWindow()
+    {
+        Show();
+        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        Activate();
+    }
+
     async void Open()
     {
+        if (opened) return;
+        opened = true;
         try
         {
-            string loader = Path.Combine(Program.Home, "WebView2Loader.dll");
-            Directory.CreateDirectory(Program.Home);
-            byte[] wanted = Program.Resource("WebView2Loader.dll");
-            try { File.WriteAllBytes(loader, wanted); } catch (IOException) { } // another Hushwork window is using it: it is the same file
-            CoreWebView2Environment.SetLoaderDllFolderPath(Program.Home);
-            CoreWebView2Environment environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Home, "WebView"));
+            CoreWebView2Environment environment = await WebEngine();
             await view.EnsureCoreWebView2Async(environment);
-            Program.Web = environment;
         }
         catch (Exception problem)
         {
@@ -102,6 +162,7 @@ class Window : Form
                 bool missing = problem is WebView2RuntimeNotFoundException;
                 MessageBox.Show(this, missing ? "Hushwork needs Microsoft Edge WebView2, which is missing on this computer. Press OK to get it from Microsoft, then open Hushwork again." : "Hushwork could not start: " + problem.Message, "Hushwork");
                 if (missing) Process.Start("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
+                quitting = true;
                 Close();
             }
             return;
@@ -157,6 +218,7 @@ class Window : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        KeepStartWithWindows();
         foreach (object[] key in PilotKeys)
         {
             if (Native.RegisterHotKey(Handle, PilotHotkey, (uint)key[1] | Native.MOD_NOREPEAT, (uint)(Keys)key[2])) { PilotKeyName = (string)key[0]; break; }
@@ -167,17 +229,69 @@ class Window : Form
         tray.Text = PilotKeyName == null ? "Hushwork" : "Hushwork (Pilot: " + PilotKeyName + ")";
         ContextMenuStrip menu = new ContextMenuStrip();
         menu.Items.Add("Open Pilot" + (PilotKeyName == null ? "" : "   " + PilotKeyName), null, delegate { TogglePilot(); });
-        menu.Items.Add("Show Hushwork", null, delegate { WindowState = FormWindowState.Normal; Show(); Activate(); });
+        menu.Items.Add("Show Hushwork", null, delegate { ShowWindow(); });
+        ToolStripMenuItem withWindows = new ToolStripMenuItem("Start with Windows");
+        withWindows.Checked = StartsWithWindows();
+        withWindows.Click += delegate { SetStartWithWindows(!withWindows.Checked); withWindows.Checked = StartsWithWindows(); };
+        menu.Items.Add(withWindows);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Quit", null, delegate { Close(); });
+        menu.Items.Add("Quit Hushwork", null, delegate { quitting = true; Close(); });
         tray.ContextMenuStrip = menu;
         tray.MouseClick += delegate(object sender, MouseEventArgs click) { if (click.Button == MouseButtons.Left) TogglePilot(); };
+        tray.MouseDoubleClick += delegate(object sender, MouseEventArgs click) { if (click.Button == MouseButtons.Left) ShowWindow(); };
         tray.Visible = true;
         tray.BalloonTipTitle = "Hushwork Pilot";
         tray.BalloonTipText = PilotKeyName == null
             ? "Another program uses Pilot's shortcuts. Click this Hushwork icon to open Pilot."
             : "Press " + PilotKeyName + " to open Pilot, or click this Hushwork icon.";
         tray.ShowBalloonTip(6000);
+    }
+
+    // Closing the window keeps Hushwork by the clock, so Pilot's shortcut still works. "Quit Hushwork" in the icon's menu really quits.
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (!quitting && e.CloseReason == CloseReason.UserClosing && tray != null)
+        {
+            e.Cancel = true;
+            Hide();
+            if (!toldTray)
+            {
+                toldTray = true;
+                tray.BalloonTipTitle = "Hushwork is still here";
+                tray.BalloonTipText = (PilotKeyName == null ? "Click this icon to open Pilot." : "Press " + PilotKeyName + " for Pilot any time.") + " To quit, right-click this icon.";
+                tray.ShowBalloonTip(5000);
+            }
+            return;
+        }
+        base.OnFormClosing(e);
+    }
+
+    // Start with Windows: on unless the person turned it off (remembered under HKCU\Software\Hushwork). Starts hidden, by the clock.
+    static bool StartsWithWindows()
+    {
+        using (RegistryKey run = Registry.CurrentUser.OpenSubKey(RunKey)) return run != null && run.GetValue("Hushwork") != null;
+    }
+
+    static void SetStartWithWindows(bool on)
+    {
+        using (RegistryKey own = Registry.CurrentUser.CreateSubKey(OwnKey)) own.SetValue("StartWithWindows", on ? 1 : 0, RegistryValueKind.DWord);
+        using (RegistryKey run = Registry.CurrentUser.CreateSubKey(RunKey))
+        {
+            if (on) run.SetValue("Hushwork", "\"" + Application.ExecutablePath + "\" --tray");
+            else if (run.GetValue("Hushwork") != null) run.DeleteValue("Hushwork");
+        }
+    }
+
+    // First start: turn it on. Later starts: keep the saved choice, and point it at wherever this copy of Hushwork now is.
+    static void KeepStartWithWindows()
+    {
+        try
+        {
+            object chosen;
+            using (RegistryKey own = Registry.CurrentUser.OpenSubKey(OwnKey)) chosen = own == null ? null : own.GetValue("StartWithWindows");
+            SetStartWithWindows(chosen == null || !(chosen is int) || (int)chosen != 0);
+        }
+        catch (Exception) { } // a locked-down computer: Hushwork still works, it just will not start by itself
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
@@ -191,12 +305,16 @@ class Window : Form
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == Native.WM_HOTKEY && m.WParam.ToInt32() == PilotHotkey) { TogglePilot(); return; }
+        if (m.Msg == ShowMessage && ShowMessage != 0) { ShowWindow(); return; } // Hushwork was opened again
         base.WndProc(ref m);
     }
 
-    void TogglePilot()
+    async void TogglePilot()
     {
-        if (Program.Web == null) return; // still starting
+        if (Program.Web == null)
+        {
+            try { await WebEngine(); } catch (Exception) { return; } // still starting, or the engine is missing (the window says so)
+        }
         if (pilot == null || pilot.IsDisposed) pilot = new PilotBar(new Uri(site, "/pilot"));
         pilot.Toggle();
     }

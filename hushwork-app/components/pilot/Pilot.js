@@ -8,12 +8,12 @@ import { PILOT_HANDOFF_KEY, readHandoff } from "@/lib/computer-agents";
 // The person types a task; Pilot looks at the screen, decides ONE step (app/api/pilot/route.js), and the Windows app does it with its own
 // cursor (desktop/Pilot.cs). Then it looks again. "Show me" points at the next thing instead of doing it, so the person learns.
 //
-// Stops: the Stop button, Esc twice, or moving the mouse while Pilot works (the Windows app watches for that). Sending, deleting, paying,
+// Stops: the Stop button or Esc twice. Moving the mouse while Pilot works pauses it until Resume (the Windows app watches for that). Sending, deleting, paying,
 // posting and the like always wait for "Allow". The loop lives here; the server answers one step at a time and keeps nothing.
 const STEPS = 40;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const noChange = () => () => {};
-const STOP_WORDS = { mouse: "You moved the mouse, so Pilot stopped.", esc: "You pressed Esc twice, so Pilot stopped.", button: "Stopped.", hidden: "Pilot was closed, so it stopped." };
+const STOP_WORDS = { mouse: "You moved the mouse, so Pilot stopped.", paused: "You have the mouse. Pilot is paused.", esc: "You pressed Esc twice, so Pilot stopped.", button: "Stopped.", hidden: "Pilot was closed, so it stopped." };
 const IDEAS = [
   ["Open Notepad and write a shopping list: eggs, milk, bread", "do"],
   ["Turn on dark mode in Windows settings", "do"],
@@ -44,7 +44,7 @@ export default function Pilot() {
   const [steps, setSteps] = useState([]);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const now = useRef({ stopped: false, running: false, waiting: new Map(), next: 1, resolve: null });
+  const now = useRef({ stopped: false, running: false, paused: false, mode: "do", waiting: new Map(), next: 1, resolve: null });
   const box = useRef(null);
   const frame = useRef(null);
 
@@ -60,7 +60,19 @@ export default function Pilot() {
     });
   }, []);
 
+  // Taking the mouse while Pilot works pauses it (Do it mode): you do your bit, then Resume and it carries on from what the screen shows.
+  // Stop, Esc twice or closing the bar end the task.
+  const pause = useCallback(() => {
+    if (now.current.stopped || !now.current.running || now.current.paused) return;
+    now.current.paused = true;
+    window.chrome?.webview?.postMessage({ pilot: "clear", id: 0 });
+    setSay(STOP_WORDS.paused);
+    setCard({ kind: "paused" });
+    setPhase("paused");
+  }, []);
+
   const stop = useCallback((why = "button") => {
+    if (why === "mouse" && now.current.mode === "do" && now.current.running && !now.current.stopped) { pause(); return; }
     if (now.current.stopped || !now.current.running) return;
     now.current.stopped = true;
     now.current.resolve?.(null);
@@ -68,8 +80,9 @@ export default function Pilot() {
     window.chrome?.webview?.postMessage({ pilot: "clear", id: 0 });
     setCard(null);
     setSay(STOP_WORDS[why] ?? STOP_WORDS.button);
+    now.current.paused = false;
     setPhase("stopped");
-  }, []);
+  }, [pause]);
 
   useEffect(() => {
     if (!bridge) return undefined;
@@ -108,6 +121,8 @@ export default function Pilot() {
     if (!job || now.current.running) return; // one task at a time, however fast Enter is pressed
     now.current.running = true;
     now.current.stopped = false;
+    now.current.paused = false;
+    now.current.mode = mode;
     try { await loop(job, how); } finally { now.current.running = false; }
   };
 
@@ -121,12 +136,25 @@ export default function Pilot() {
     const arm = () => (how === "do" ? native("arm") : Promise.resolve());
     const add = (action, result) => { history.push({ action, result }); setSteps((list) => [...list, { action, result }]); };
     const fail = (words) => { native("disarm"); native("clear"); setSay(words); setPhase("error"); };
+    // After each wait: "go" on, look "again" (the person had the mouse and pressed Resume), or "end" (stopped).
+    const gate = async () => {
+      if (now.current.stopped) return "end";
+      if (!now.current.paused) return "go";
+      const go = await new Promise((resolve) => { now.current.resolve = (value) => { now.current.resolve = null; setCard(null); resolve(value); }; });
+      now.current.paused = false;
+      if (!go || now.current.stopped) return "end";
+      note = "The person took the mouse for a moment and may have changed things. Look at the screen as it is now and carry on with the task.";
+      setSay("Carrying on");
+      setPhase("thinking");
+      await arm();
+      return "again";
+    };
     await arm();
     for (let i = 0; i < STEPS; i++) {
-      if (now.current.stopped) return;
+      if ((await gate()) === "end") return;
       setPhase("thinking");
       const shot = await native("shot");
-      if (now.current.stopped) return;
+      { const g = await gate(); if (g === "end") return; if (g === "again") continue; }
       if (!shot.ok) return fail(`Pilot could not see the screen (${shot.error}).`);
       let data;
       try {
@@ -136,7 +164,7 @@ export default function Pilot() {
         data = { error: "No internet connection." };
       }
       note = "";
-      if (now.current.stopped) return;
+      { const g = await gate(); if (g === "end") return; if (g === "again") continue; }
       if (data.error) return fail(data.error);
       const { action, ask, then = [] } = data;
       if (action.action === "done") { native("disarm"); native("clear"); setSay(action.text); setPhase("done"); return; }
@@ -159,7 +187,8 @@ export default function Pilot() {
       setPhase("acting");
       if (action.action === "wait") { add(action, "waited"); await sleep(action.seconds * 1000); continue; }
       const done = await native("act", { action });
-      if (now.current.stopped) return;
+      if (now.current.paused) { add(action, "interrupted: the person took the mouse"); }
+      { const g = await gate(); if (g === "end") return; if (g === "again") continue; }
       if (action.action === "point" && how === "show") {
         const went = await waitFor({ kind: "turn", text: action.say || "Use the highlighted spot." }, "turn");
         native("clear");
@@ -171,16 +200,19 @@ export default function Pilot() {
       add(action, done.ok ? "done" : `failed: ${done.error ?? "unknown"}`);
       // Steps that follow without a new look (typing and keys after a click into a field). The server only sends safe ones.
       let last = action;
+      let again = false;
       for (const next of done.ok ? then : []) {
-        if (now.current.stopped) return;
+        { const g = await gate(); if (g === "end") return; if (g === "again") { again = true; break; } }
         await sleep(SETTLE[last.action] ?? 300);
         setSay(next.say || stepWords({ action: next }));
         const went = next.action === "wait" ? (await sleep(next.seconds * 1000), { ok: true }) : await native("act", { action: next });
-        if (now.current.stopped) return;
+        if (now.current.paused) { add(next, "interrupted: the person took the mouse"); }
+        { const g = await gate(); if (g === "end") return; if (g === "again") { again = true; break; } }
         add(next, went.ok ? "done" : `failed: ${went.error ?? "unknown"}`);
         last = next;
         if (!went.ok) break;
       }
+      if (again) continue;
       await sleep(SETTLE[last.action] ?? 450); // let the screen catch up
     }
     fail(`That took ${STEPS} steps, so Pilot stopped. Try a smaller task.`);
@@ -208,7 +240,7 @@ export default function Pilot() {
   }, [bridge]);
 
   const answerCard = (value) => now.current.resolve?.(value);
-  const busy = ["thinking", "acting", "yes", "ask", "turn"].includes(phase);
+  const busy = ["thinking", "acting", "yes", "ask", "turn", "paused"].includes(phase);
   const ended = ["done", "stopped", "error"].includes(phase);
   const reset = () => { setPhase("idle"); setSay(""); setSteps([]); setTask(""); setOpen(false); setTimeout(() => box.current?.focus(), 0); };
 
@@ -262,7 +294,7 @@ export default function Pilot() {
             </div>
             {steps.length > 0 && <span className="shrink-0 rounded-full bg-sunken/70 px-2 py-0.5 font-mono text-[11px] text-mute">Step {steps.length + (busy ? 1 : 0)}</span>}
             {busy ? (
-              <button type="button" onClick={() => stop("button")} className="flex h-9 shrink-0 items-center gap-2 rounded-full bg-raised pl-3 pr-3.5 text-[13px] font-semibold hover:bg-error/20 hover:text-error" title="Stop (or press Esc twice, or move the mouse)">
+              <button type="button" onClick={() => stop("button")} className="flex h-9 shrink-0 items-center gap-2 rounded-full bg-raised pl-3 pr-3.5 text-[13px] font-semibold hover:bg-error/20 hover:text-error" title="Stop (or press Esc twice). Moving the mouse pauses Pilot.">
                 <Icon name="Square" size={11} weight="fill" />Stop<kbd className="hidden font-mono text-[10px] font-normal text-mute sm:inline">Esc Esc</kbd>
               </button>
             ) : (
@@ -291,6 +323,16 @@ export default function Pilot() {
               <div className="mt-2.5 flex gap-2">
                 <button type="button" onClick={() => answerCard(true)} className="h-9 rounded-full bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover">Allow</button>
                 <button type="button" onClick={() => answerCard(false)} className="h-9 rounded-full bg-raised px-4 text-[13px] font-semibold hover:bg-line">Stop</button>
+              </div>
+            </section>
+          )}
+          {card.kind === "paused" && (
+            <section aria-labelledby="pilot-paused">
+              <h2 id="pilot-paused" className="text-[15px] font-semibold">You have the mouse</h2>
+              <p className="mt-0.5 text-[13px] text-mute">Pilot is paused while you use the computer. Do what you need, then press Resume and it carries on from what is on the screen.</p>
+              <div className="mt-2.5 flex gap-2">
+                <button type="button" autoFocus onClick={() => answerCard(true)} className="flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-semibold text-on-accent hover:bg-accent-hover"><Icon name="Play" size={12} weight="fill" />Resume</button>
+                <button type="button" onClick={() => stop("button")} className="h-9 rounded-full bg-raised px-4 text-[13px] font-semibold hover:bg-line">Stop</button>
               </div>
             </section>
           )}
