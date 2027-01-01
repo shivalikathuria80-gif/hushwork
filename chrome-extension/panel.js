@@ -97,12 +97,12 @@ const STATUS = {
   waiting: ["Waiting for your OK", "still"],
   site: ["Waiting for your OK on a new site", "still"],
   question: ["Hushwork has a question", "still"],
-  paused: ["Paused", "still"],
+  paused: ["Paused. Press Resume to carry on", "still"],
   done: ["Done", "ok"],
   failed: ["Stopped: something went wrong", "bad"],
   stopped: ["Stopped", "off"],
 };
-const ICON = { click: "↗", type: "⌨", select: "☰", key: "⏎", scroll: "↕", go: "→", back: "←", new_tab: "+", switch_tab: "⇄", wait: "…", done: "✓", ask: "?" };
+const ICON = { close_tab: "×", click: "↗", type: "⌨", select: "☰", key: "⏎", scroll: "↕", go: "→", back: "←", new_tab: "+", switch_tab: "⇄", wait: "…", done: "✓", ask: "?" };
 
 function detailOf(action) {
   switch (action.action) {
@@ -157,10 +157,10 @@ function renderCard() {
     row(button("primary", "Allow this step", () => send({ type: "answer", runId: run.id, yes: true })), button("secondary", "Skip it", () => send({ type: "answer", runId: run.id, yes: false })), button("ghost", "Stop", () => send({ type: "stop" })));
   } else if (run.status === "site" && run.site) {
     head("🌐", `Let Hushwork work on ${hostOf(run.site)}?`);
-    card.append(el("p", "why", "Chrome asks you once per site. You can remove sites any time in Settings."));
+    card.append(el("p", "why", "Allow all sites once so Hushwork can open and compare sites on its own without stopping here. It still asks before anything is sent, bought, posted or deleted. You can remove access any time in Settings."));
     row(
-      button("primary", "Allow on this site", async () => { if (await chrome.permissions.request({ origins: [`${run.site}/*`] }).catch(() => false)) send({ type: "continue", runId: run.id }); }),
-      button("secondary", "All sites", async () => { if (await chrome.permissions.request({ origins: ALL_SITES }).catch(() => false)) send({ type: "continue", runId: run.id }); }),
+      button("primary", "Allow all sites", async () => { if (await chrome.permissions.request({ origins: ALL_SITES }).catch(() => false)) send({ type: "continue", runId: run.id }); }),
+      button("secondary", "Only this site", async () => { if (await chrome.permissions.request({ origins: [`${run.site}/*`] }).catch(() => false)) send({ type: "continue", runId: run.id }); }),
       button("ghost", "Stop", () => send({ type: "stop" })),
     );
   } else if (run.status === "question" && run.question) {
@@ -176,9 +176,9 @@ function renderCard() {
     setTimeout(() => box.focus(), 50);
   } else if (run.status === "paused") {
     card.classList.add("warn");
-    head("⏸", "Paused");
-    card.append(el("p", "why", run.pauseWhy || "Press Continue when you are ready."));
-    row(button("primary", "Continue", () => send({ type: "continue", runId: run.id })), button("ghost", "Stop", () => send({ type: "stop" })));
+    head("⏸", run.tookOver ? "You have the page" : "Paused");
+    card.append(el("p", "why", run.pauseWhy || "Press Resume when you are ready."));
+    row(button("primary", "Resume", () => send({ type: "continue", runId: run.id })), button("ghost", "Stop", () => send({ type: "stop" })));
   }
   card.hidden = !card.childElementCount;
 }

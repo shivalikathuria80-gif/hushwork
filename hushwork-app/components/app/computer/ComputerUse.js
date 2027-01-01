@@ -286,7 +286,7 @@ export default function ComputerUse() {
                 <p className="font-semibold">{card.title}</p>
                 <p className="mt-1 whitespace-pre-line text-sm text-mute">{card.body.replace(/\n\nTab: [\s\S]*$/, "")}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Btn size="sm" icon="Check" onClick={() => card.resolve(true)}>{/new site|Allow Hushwork on/.test(card.title) ? "I have allowed it" : /paused/.test(card.title) ? "Continue" : "Allow this step"}</Btn>
+                  <Btn size="sm" icon="Check" onClick={() => card.resolve(true)}>{/new site|Allow Hushwork on/.test(card.title) ? "I have allowed it" : /paused/.test(card.title) ? "Resume" : "Allow this step"}</Btn>
                   <Btn size="sm" variant="secondary" onClick={() => card.resolve(false)}>{/paused/.test(card.title) ? "Stop the task" : "Don't allow"}</Btn>
                 </div>
               </div>

@@ -86,3 +86,25 @@ test("an element the page does not have becomes a fresh reading; failures say wh
   assert.equal((await askBrowser({ ai: OR, input: input().input, fetchImpl: reply("not json") })).why, "unclear");
   assert.equal((await askBrowser({ ai: null, input: input().input })).why, "off");
 });
+
+test("research: notes travel between pages, safe steps chain, and a chain stops before anything risky", async () => {
+  const chained = readBrowserAction('{"action":"type","id":1,"text":"flights DEL to BOM","notes":"IndiGo 6E 201, Rs 4,820","next":[{"action":"key","keys":"enter"},{"action":"go","url":"https://x.com"},{"action":"click","id":1}]}');
+  assert.equal(chained.notes, "IndiGo 6E 201, Rs 4,820");
+  assert.deepEqual(chained.next.map((one) => one.action), ["key"]);
+  assert.equal(readBrowserAction('{"action":"close_tab"}').action, "close_tab");
+  assert.equal(browserNeedsYes({ action: "close_tab" }), null);
+  assert.equal(readBrowserAction('{"action":"go","url":"https://a.com","next":[{"action":"click","id":1}]}').next, undefined);
+
+  const checked = readBrowserInput({ task: "cheapest flight", page: { ...PAGE, loading: true }, notes: ["Air India Rs 5,100", "card 4242 4242 4242 4242"] });
+  assert.equal(checked.ok, true);
+  assert.equal(checked.input.notes.length, 2);
+  assert.doesNotMatch(checked.input.notes.join(" "), /4242/);
+  const prompt = browserPrompt(checked.input);
+  assert.match(prompt, /Your notes so far[\s\S]*Air India Rs 5,100/);
+  assert.match(prompt, /still loading/);
+
+  const reply = (content) => async () => new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
+  const step = await askBrowser({ ai: OR, input: input().input, fetchImpl: reply('{"action":"type","id":1,"text":"socks","next":[{"action":"scroll","amount":2},{"action":"click","id":2},{"action":"scroll","amount":1}]}') });
+  assert.equal(step.ask, null);
+  assert.deepEqual(step.action.next.map((one) => one.action), ["scroll"]);
+});

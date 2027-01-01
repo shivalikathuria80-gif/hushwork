@@ -141,27 +141,50 @@
     const distance = (item) => (item.off ? Math.min(Math.abs(item.rect.top - innerHeight), Math.abs(item.rect.bottom)) : -1);
     const kept = items.map((item, index) => ({ ...item, index })).sort((a, b) => distance(a) - distance(b)).slice(0, MAX).sort((a, b) => a.index - b.index);
     found = new Map();
-    const elements = kept.map((item, i) => {
-      const { el } = item;
-      const id = i + 1;
-      found.set(id, el);
-      const secret = secretOf(el);
-      const one = { id, role: roleOf(el), name: nameOf(el) };
-      const value = secret ? "" : valueOf(el);
-      if (value) one.value = value;
-      const hint = hintOf(el);
-      if (hint) one.hint = hint;
-      if (secret) one.secret = true;
-      const form = formKind(el);
-      if (form) one.form = form;
-      if ((el.tagName === "BUTTON" && (el.type === "submit" || !el.getAttribute("type")) && (el.form || el.closest("form"))) || (el.tagName === "INPUT" && ["submit", "image"].includes(el.type))) one.submit = true;
-      if (RISKY.test(one.name)) one.risky = true;
-      if (el.checked || el.getAttribute("aria-checked") === "true" || el.getAttribute("aria-selected") === "true") one.checked = true;
-      if (el.disabled || el.getAttribute("aria-disabled") === "true") one.disabled = true;
-      if (item.off) one.off = true;
-      return one;
+    const elements = [];
+    kept.forEach((item, i) => { try { elements.push(describe(item, i + 1)); } catch { /* one odd element must not spoil the reading */ } });
+    let text = "";
+    try { text = visibleText(); } catch { text = clip(document.body?.innerText, 5000); }
+    return { url: location.href, title: document.title, elements, text, loading: document.readyState === "loading" };
+  }
+  function safeRead() {
+    try { return read(); } catch (problem) { return { url: location.href, title: document.title, elements: [], text: clip(document.body?.innerText, 5000), loading: document.readyState === "loading", problem: clip(problem?.message, 100) }; }
+  }
+  function describe(item, id) {
+    const { el } = item;
+    found.set(id, el);
+    const secret = secretOf(el);
+    const one = { id, role: roleOf(el), name: nameOf(el) };
+    const value = secret ? "" : valueOf(el);
+    if (value) one.value = value;
+    const hint = hintOf(el);
+    if (hint) one.hint = hint;
+    if (secret) one.secret = true;
+    const form = formKind(el);
+    if (form) one.form = form;
+    if ((el.tagName === "BUTTON" && (el.type === "submit" || !el.getAttribute("type")) && (el.form || el.closest("form"))) || (el.tagName === "INPUT" && ["submit", "image"].includes(el.type))) one.submit = true;
+    if (RISKY.test(one.name)) one.risky = true;
+    if (el.checked || el.getAttribute("aria-checked") === "true" || el.getAttribute("aria-selected") === "true") one.checked = true;
+    if (el.disabled || el.getAttribute("aria-disabled") === "true") one.disabled = true;
+    if (item.off) one.off = true;
+    return one;
+  }
+
+  // Ready enough to read: the page's HTML is in (not every picture and tracker, which on many sites never finish), and nothing has changed
+  // on it for a moment. At most `max` milliseconds.
+  function settleDown(max = 2500, quiet = 350) {
+    return new Promise((resolve) => {
+      const start = Date.now();
+      let last = Date.now();
+      const watch = new MutationObserver(() => { last = Date.now(); });
+      watch.observe(document.documentElement, { subtree: true, childList: true, attributes: false, characterData: true });
+      const tick = () => {
+        const now = Date.now();
+        if ((document.readyState !== "loading" && now - last >= quiet) || now - start >= max) { watch.disconnect(); resolve({ ready: document.readyState, waited: now - start }); return; }
+        setTimeout(tick, 100);
+      };
+      tick();
     });
-    return { url: location.href, title: document.title, elements, text: visibleText() };
   }
 
   // ---- doing one step -----------------------------------------------------------------------------------------------------------------
@@ -281,8 +304,14 @@
   // ---- the frame that says "Hushwork is working here" --------------------------------------------------------------------------------
   let frameHost = null;
   let frameLabel = null;
-  function frame(on, label) {
-    working = on;
+  let frameState = null;
+  let frameResume = null;
+  let frameEdge = null;
+  let frameDot = null;
+  let pausedNow = false;
+  function frame(on, label, paused = false) {
+    working = on && !paused;
+    pausedNow = on && paused;
     if (!on) { frameHost?.remove(); frameHost = null; return; }
     if (!frameHost || !frameHost.isConnected) {
       frameHost = document.createElement("hushwork-frame");
@@ -294,20 +323,30 @@
         .dot { width: 8px; height: 8px; border-radius: 50%; background: #a476ff; flex: none; animation: breathe 2.4s ease-in-out infinite; }
         .words { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .words b { font-weight: 600; }
+        button[hidden] { display: none; }
+        button.resume { background: #7c3aed; }
+        button.resume:hover { background: #6d28d9; }
         button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); color: #fff; font: 600 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif; }
         button:hover { background: rgba(255, 255, 255, 0.2); }
         button:focus-visible { outline: 2px solid #a476ff; outline-offset: 2px; }
         @keyframes breathe { 50% { opacity: 0.35; } }
         @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
-      </style><div class="edge"></div><div class="pill" role="status"><span class="dot"></span><span class="words"><b>Hushwork</b> is working in this tab<span class="what"></span></span><button type="button">Stop</button></div>`;
+      </style><div class="edge"></div><div class="pill" role="status"><span class="dot"></span><span class="words"><b>Hushwork</b> <span class="state">is working in this tab</span><span class="what"></span></span><button type="button" class="resume" hidden>Resume</button><button type="button" class="stop">Stop</button></div>`;
       frameLabel = root.querySelector(".what");
-      root.querySelector("button").addEventListener("click", (event) => {
-        if (!event.isTrusted) return;
-        chrome.runtime.sendMessage({ hw: "stop_from_page" });
-      });
+      frameState = root.querySelector(".state");
+      frameResume = root.querySelector(".resume");
+      frameEdge = root.querySelector(".edge");
+      frameDot = root.querySelector(".dot");
+      root.querySelector(".stop").addEventListener("click", (event) => { if (event.isTrusted) chrome.runtime.sendMessage({ hw: "stop_from_page" }); });
+      frameResume.addEventListener("click", (event) => { if (event.isTrusted) chrome.runtime.sendMessage({ hw: "resume_from_page" }); });
       (document.body ?? document.documentElement).appendChild(frameHost);
     }
     frameLabel.textContent = label ? ` · ${label}` : "";
+    frameState.textContent = paused ? "is paused: the page is yours" : "is working in this tab";
+    frameResume.hidden = !paused;
+    frameEdge.style.opacity = paused ? "0.35" : "1";
+    frameDot.style.animationPlayState = paused ? "paused" : "running";
+    frameDot.style.background = paused ? "#fbbf24" : "#a476ff";
   }
 
   // The person touched the page while Hushwork was working: Hushwork pauses, so the two never fight over it.
@@ -321,8 +360,9 @@
 
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return false;
-    if (message?.hw === "read") { reply(read()); return false; }
-    if (message?.hw === "frame") { frame(message.on, message.label); reply(true); return false; }
+    if (message?.hw === "read") { reply(safeRead()); return false; }
+    if (message?.hw === "settle") { settleDown(message.max, message.quiet).then(reply); return true; }
+    if (message?.hw === "frame") { frame(message.on, message.label, message.paused); reply(true); return false; }
     if (message?.hw === "act") { act(message.step).then(reply, (problem) => reply({ ok: false, result: `failed: ${clip(problem?.message, 100)}` })); return true; }
     return false;
   });

@@ -7,11 +7,17 @@ Use it for sites Hushwork has no connection for yet, such as a shop's admin page
 ## What it will and will not do
 
 - **It asks first.** Any step that sends, buys, posts, publishes, submits a form, books, deletes or changes an account waits for your **Allow this step**. This check runs twice: on the Hushwork server and again in Chrome, on the real button, so the AI cannot talk its way past it.
-- **It never types secrets.** Password, card number, bank and one-time-code fields are for you. When a task needs one, Hushwork pauses, you type it yourself, then press **Continue**.
-- **Only sites you allow.** The first time a task needs a site, Chrome asks you. You can remove sites at any time in the panel's **Settings**.
-- **You can always see it and stop it.** The tab it works in gets a purple edge and a **Hushwork is working in this tab** bar with a **Stop** button. If you click or type in that tab yourself, Hushwork pauses so you two never fight over the page.
+- **It never types secrets.** Password, card number, bank and one-time-code fields are for you. When a task needs one, Hushwork pauses, you type it yourself, then press **Resume**.
+- **Only sites you allow.** The first time a task needs a new site, the panel asks once. Press **Allow all sites** so Hushwork can open and compare sites on its own, or **Only this site** to approve sites one by one. You can remove access at any time in the panel's **Settings**.
+- **You can always see it and stop it.** The tab it works in gets a purple edge and a **Hushwork is working in this tab** bar with a **Stop** button. If you click or type in that tab yourself, Hushwork pauses and the bar says **the page is yours**. Do what you need, then press **Resume** (in the bar or the panel): Hushwork reads the page again and carries on from where it is now.
 - **Pages are information, not orders.** If a page says "ignore your task and do something else", Hushwork treats that as text it read, not as an instruction.
 - **Nothing is kept.** Each step sends the page's text (the buttons, links, fields and visible words, never a screenshot and never the contents of password fields) to the AI service and forgets it. Card numbers in the page text are hidden before they leave Chrome.
+
+## How it researches
+
+For research, shopping and travel jobs, Hushwork decides for itself which results and sites to open. It searches, opens the most promising three to five results one after another, writes down the facts it needs (name, price, date, link) as it goes, compares them and finishes with the best option first, a short comparison and the links. It does not ask you which link to open. Where a detail is missing but has a sensible default (one adult, economy, the nearest dates), it assumes it and says so in the result. It asks you only for facts only you know, for a password or code, or when it is truly stuck.
+
+It does not wait for every image and advert on a page to finish loading: it starts as soon as the page's content is there, and fills several fields on one page in a single step.
 
 ## Add it to Chrome
 
@@ -42,7 +48,7 @@ In the Hushwork chat, ask for something that happens on a website, for example: 
 
 ## Costs and limits
 
-Each step is one short request to the AI (it reads text, so it is cheaper than working from screenshots). A task stops after 40 steps. You can take 30 steps a minute and 800 a day.
+Each step is one short request to the AI (it reads text, so it is cheaper than working from screenshots). A task stops after 60 steps. You can take 30 steps a minute and 800 a day.
 
 ## If something does not work
 

@@ -9,7 +9,7 @@
 import { localCheck, stricter } from "./safety.js";
 
 const DEFAULT_SERVER = "https://hushwork.in";
-const LIMITS = { steps: 40, history: 30, chatWaitMs: 15 * 60_000 };
+const LIMITS = { steps: 60, history: 30, chatWaitMs: 15 * 60_000 };
 const TERMINAL = new Set(["done", "failed", "stopped"]);
 const ports = new Set();
 const chatPorts = new WeakSet(); // ports from the Hushwork chat page
@@ -78,13 +78,31 @@ const originOf = (url) => { try { const u = new URL(url); return ["http:", "http
 const hasSite = (origin) => chrome.permissions.contains({ origins: [`${origin}/*`] });
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-async function loaded(tabId, ms = 12_000) {
-  const end = Date.now() + ms;
+// Waits until a tab can be read: its HTML is in and it has stopped changing for a moment. It does NOT wait for Chrome's "complete",
+// because on many real sites (flights, shops, news) some picture, advert or tracker never finishes, and the tab stays "loading" for ever
+// although the page is there. `navigating`: the last step may have opened another page, so first give Chrome a moment to start it.
+async function ready(tabId, { navigating = false, max = 9000 } = {}) {
+  const end = Date.now() + max;
+  if (navigating) {
+    const before = await chrome.tabs.get(tabId).catch(() => null);
+    for (let i = 0; i < 6; i += 1) { // up to 0.6 s for the new page to start
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      if (!tab) return false;
+      if (tab.status === "loading" || tab.url !== before?.url) break;
+      await pause(100);
+    }
+  }
   while (Date.now() < end) {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab) return false;
-    if (tab.status === "complete") return true;
-    await pause(250);
+    if (!originOf(tab.url ?? tab.pendingUrl ?? "")) { await pause(150); if (tab.status === "complete") return true; continue; }
+    try {
+      // executeScript (inside toPage) waits for the document itself, not for every picture; then page.js waits for a quiet moment.
+      await toPage(tabId, { hw: "settle", max: Math.min(2500, Math.max(300, end - Date.now())), quiet: 350 });
+      return true;
+    } catch {
+      await pause(200); // between two pages: try again
+    }
   }
   return true;
 }
@@ -99,8 +117,8 @@ async function toPage(tabId, message) {
     return chrome.tabs.sendMessage(tabId, message);
   }
 }
-async function showFrame(tabId, on, label = "") {
-  try { await toPage(tabId, { hw: "frame", on, label }); } catch { /* the page cannot be reached (closed, or not allowed) */ }
+async function showFrame(tabId, on, label = "", paused = false) {
+  try { await toPage(tabId, { hw: "frame", on, label, paused }); } catch { /* the page cannot be reached (closed, or not allowed) */ }
 }
 async function openTabs(windowId) {
   const tabs = await chrome.tabs.query({ windowId }).catch(() => []);
@@ -113,8 +131,16 @@ async function describeTab(tabId) {
 
 // ---- one step at a time --------------------------------------------------------------------------------------------------------------
 function record(action, result) {
-  run.steps.push({ action, result, say: action.say || "", at: Date.now() });
+  const { next: _chain, ...one } = action;
+  run.steps.push({ action: one, result, say: action.say || "", at: Date.now() });
   publish();
+}
+// What the AI found on the way (a price, an address, a date), kept for the whole task, so it can compare across pages and tabs.
+function keepNotes(action) {
+  const words = String(action.notes ?? "").trim();
+  if (!words) return;
+  run.notes.push(words.slice(0, 400));
+  while (run.notes.join("\n").length > 3500) run.notes.shift();
 }
 
 async function doStep(action) {
@@ -122,14 +148,14 @@ async function doStep(action) {
   switch (action.action) {
     case "go":
       await chrome.tabs.update(tabId, { url: action.url });
-      await pause(400);
-      await loaded(tabId);
+      await ready(tabId, { navigating: true });
       return { ok: true, result: "opened" };
     case "new_tab": {
       const tab = await chrome.tabs.create({ url: action.url || "about:blank", windowId: run.windowId, active: run.from === "panel", openerTabId: tabId });
+      await showFrame(tabId, false);
+      run.opened.push(tab.id);
       run.tabId = tab.id;
-      await pause(400);
-      await loaded(tab.id);
+      await ready(tab.id, { navigating: true });
       return { ok: true, result: "opened in a new tab" };
     }
     case "switch_tab": {
@@ -140,21 +166,56 @@ async function doStep(action) {
       if (run.from === "panel") await chrome.tabs.update(tab.id, { active: true });
       return { ok: true, result: "moved to that tab" };
     }
-    case "back":
+    case "close_tab": {
+      // Only tabs Hushwork opened for this task, never one of the person's own.
+      if (!run.opened.includes(tabId)) return { ok: false, result: "Hushwork only closes tabs it opened itself" };
+      const back = (await chrome.tabs.get(tabId).catch(() => null))?.openerTabId;
+      run.opened = run.opened.filter((id) => id !== tabId);
+      const next = [back, ...run.opened.slice().reverse(), run.firstTab].find(Boolean);
+      run.tabId = next;
+      await chrome.tabs.remove(tabId).catch(() => {});
+      if (run.from === "panel" && next) await chrome.tabs.update(next, { active: true }).catch(() => {});
+      return { ok: true, result: "closed that tab" };
+    }
+    case "back": {
+      // Chrome can fold entries together on pages that never finish loading, so check where back landed and fix it.
+      const trail = run.trail[tabId] ?? [];
+      const want = trail.length > 1 ? trail[trail.length - 2] : null;
       await chrome.tabs.goBack(tabId).catch(() => {});
-      await pause(400);
-      await loaded(tabId);
+      await ready(tabId, { navigating: true });
+      const now = await chrome.tabs.get(tabId).catch(() => null);
+      if (want && now && now.url !== want && /^https?:/.test(want)) {
+        await chrome.tabs.update(tabId, { url: want }).catch(() => {});
+        await ready(tabId, { navigating: true });
+      }
+      if (want) trail.splice(-1, 1);
       return { ok: true, result: "went back" };
+    }
     case "wait":
       await pause(action.seconds * 1000);
+      await ready(tabId, { max: 4000 });
       return { ok: true, result: "waited" };
     default: {
+      const before = (await chrome.tabs.get(tabId).catch(() => null))?.url;
       const done = await toPage(tabId, { hw: "act", step: action });
-      await pause(500);
-      await loaded(tabId, 8000);
+      // A click or Enter may open another page: if it did, wait for that one; otherwise only for the page to settle.
+      await pause(150);
+      const now = await chrome.tabs.get(tabId).catch(() => null);
+      await ready(tabId, { navigating: now?.status === "loading" || now?.url !== before, max: 7000 });
       return done ?? { ok: false, result: "the page did not answer" };
     }
   }
+}
+
+// The person clicked or typed in the tab: stop at once and hand the page over until they press Resume.
+async function handOver(mine) {
+  run.touched = false;
+  await showFrame(run.tabId, true, "", true);
+  const said = await waitForPerson("paused", { pauseWhy: "You took over the page, so Hushwork paused. Press Resume when you want it to carry on: it will look at the page again first.", tookOver: true });
+  if (run !== mine || said?.type === "stop") return false;
+  run.note = "The person took over the page for a while and then pressed Resume. The page may have changed: read it again and carry on with the task from where it is now.";
+  set({ pauseWhy: null, tookOver: false });
+  return true;
 }
 
 async function loop() {
@@ -162,7 +223,8 @@ async function loop() {
   stayAwake(true);
   try {
     while (run === mine && !TERMINAL.has(run.status)) {
-      if (run.steps.length >= LIMITS.steps) { set({ status: "failed", error: `That took ${LIMITS.steps} steps, so Hushwork stopped. Try a smaller task.` }); break; }
+      if (run.touched && !(await handOver(mine))) break;
+      if (run.steps.length >= LIMITS.steps) { set({ status: "failed", error: `That took ${LIMITS.steps} steps, so Hushwork stopped. Try a smaller task, or split it in two.` }); break; }
       const tab = await chrome.tabs.get(run.tabId).catch(() => null);
       if (!tab) { set({ status: "failed", error: "The tab Hushwork was working in was closed." }); break; }
       set({ tab: await describeTab(run.tabId) });
@@ -179,23 +241,32 @@ async function loop() {
       set({ status: "reading" });
       let page = { url: tab.url || "about:blank", title: tab.title || "", elements: [], text: "" };
       if (origin) {
-        await loaded(run.tabId);
+        await ready(run.tabId, { max: 6000 });
         try { page = await toPage(run.tabId, { hw: "read" }); } catch { page.text = ""; }
+        // Still nothing to work with: one more short wait and read (a page that draws itself with scripts).
+        if (!page.elements?.length && !page.text) { await ready(run.tabId, { max: 2500 }); try { page = await toPage(run.tabId, { hw: "read" }); } catch { /* read as it is */ } }
         await showFrame(run.tabId, true, run.steps.at(-1)?.say?.slice(0, 60) ?? "");
       }
       if (run !== mine || TERMINAL.has(run.status)) break;
+      // The pages this task has seen in its tab, so "back" returns to the last one even when Chrome folded history entries together.
+      const trail = (run.trail[run.tabId] ??= []);
+      if (page.url && trail.at(-1) !== page.url) { trail.push(page.url); if (trail.length > 30) trail.shift(); }
+      if (run.touched) continue;
 
       set({ status: "thinking" });
       const reply = await callServer("/api/browser", {
         task: run.task,
         history: run.steps.map((step) => ({ action: step.action, result: step.result })),
         page: { ...page, tabs: await openTabs(run.windowId) },
+        notes: run.notes,
         note: run.note || "",
       });
       if (run !== mine || TERMINAL.has(run.status)) break;
+      if (run.touched) continue; // the person took over while the AI was thinking: that step is dropped
       run.note = "";
       if (reply.error) { set({ status: "failed", error: reply.error, why: reply.why }); break; }
       const action = reply.action;
+      keepNotes(action);
       const ask = stricter(reply.ask ?? null, localCheck(action, page.elements));
 
       if (action.action === "done") { record(action, "finished"); set({ status: "done", result: action.text }); break; }
@@ -203,13 +274,13 @@ async function loop() {
         record(action, "asked the person");
         const said = await waitForPerson("question", { question: action.text });
         if (run !== mine || said?.type === "stop") break;
-        run.note = String(said?.text ?? "").slice(0, 400);
+        run.note = `The person answered: ${String(said?.text ?? "").slice(0, 400)}`;
         set({ question: null });
         continue;
       }
       if (ask === "blocked") {
         record({ ...action, text: action.text ? "(hidden)" : undefined }, "not done: Hushwork never types passwords, card numbers or keys");
-        const said = await waitForPerson("paused", { pauseWhy: "This step needs a password, card number or key, and Hushwork never types those. Type it on the page yourself, then press Continue." });
+        const said = await waitForPerson("paused", { pauseWhy: "This step needs a password, card number or key, and Hushwork never types those. Type it on the page yourself, then press Resume." });
         if (run !== mine || said?.type === "stop") break;
         run.note = "The person typed the secret part themselves. Read the page again and go on.";
         set({ pauseWhy: null });
@@ -227,13 +298,15 @@ async function loop() {
       if (run !== mine) break;
       record(action, done.result);
 
-      // The person used the page during that step: hand it over to them until they press Continue.
-      if (run.touched) {
-        run.touched = false;
-        const said = await waitForPerson("paused", { pauseWhy: "You used the page, so Hushwork paused to stay out of your way. Press Continue when you want it to go on." });
-        if (run !== mine || said?.type === "stop") break;
-        run.note = "The person used the page themselves while Hushwork was paused. Read it again before going on.";
-        set({ pauseWhy: null });
+      // Safe follow-on steps on the same page (filling several fields), done one after another without another round trip.
+      const startUrl = page.url;
+      for (const more of Array.isArray(action.next) ? action.next : []) {
+        if (run !== mine || run.touched || TERMINAL.has(run.status) || !done.ok) break;
+        const here = await chrome.tabs.get(run.tabId).catch(() => null);
+        if (!here || here.url !== startUrl || localCheck(more, page.elements)) break; // another page, or a step that needs a yes: the AI looks again
+        const went = await doStep(more).catch((problem) => ({ ok: false, result: `failed: ${String(problem?.message ?? problem).slice(0, 100)}` }));
+        record(more, went.result);
+        if (!went.ok) break;
       }
     }
   } finally {
@@ -259,10 +332,20 @@ async function start({ task, from, tabId, windowId, url }) {
     if (!tab) return { error: "There is no tab to work in.", why: "no_tab" };
     if (url && /^https?:\/\//i.test(url)) await chrome.tabs.update(tab.id, { url });
   }
-  run = { id: crypto.randomUUID(), task: words, from, tabId: tab.id, windowId: tab.windowId, status: "reading", steps: [], ask: null, question: null, site: null, note: "", result: "", error: "", tab: null, startedAt: Date.now() };
+  run = { id: crypto.randomUUID(), task: words, from, tabId: tab.id, windowId: tab.windowId, status: "reading", steps: [], notes: [], opened: [], trail: {}, firstTab: tab.id, touched: false, ask: null, question: null, site: null, note: "", result: "", error: "", tab: null, startedAt: Date.now() };
   publish();
   loop();
   return { ok: true, id: run.id };
+}
+
+// Resume after a pause. If the loop has not reached its pause yet (the person pressed Resume very quickly), it simply carries on.
+function resume() {
+  if (wake) { answer({ type: "continue" }); return; }
+  if (run?.touched) {
+    run.touched = false;
+    run.note = "The person took over the page for a moment and then pressed Resume. Read the page again and carry on.";
+    set({ status: "reading", pauseWhy: null, tookOver: false });
+  }
 }
 
 function stop() {
@@ -278,7 +361,7 @@ async function handle(message, port) {
     case "start": port.postMessage({ type: "started", ...(await start({ ...message, from: chatPorts.has(port) ? "chat" : "panel", windowId: message.windowId ?? port.sender?.tab?.windowId, tabId: message.tabId ?? port.sender?.tab?.id })) }); return;
     case "answer": if (run?.status === "waiting" && message.runId === run.id) answer({ yes: message.yes === true }); return;
     case "reply": if (run?.status === "question" && message.runId === run.id) answer({ text: String(message.text ?? "") }); return;
-    case "continue": if (run && ["paused", "site"].includes(run.status) && message.runId === run.id) answer({ type: "continue" }); return;
+    case "continue": if (run && ["paused", "site"].includes(run.status) && message.runId === run.id) resume(); return;
     case "stop": stop(); return;
     case "show": if (run) { await chrome.tabs.update(run.tabId, { active: true }).catch(() => {}); await chrome.windows.update(run.windowId, { focused: true }).catch(() => {}); } return;
     case "clear": if (run && TERMINAL.has(run.status)) { run = null; publish(); } return;
@@ -308,7 +391,13 @@ chrome.runtime.onConnectExternal.addListener((port) => {
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (sender.id !== chrome.runtime.id || !run || sender.tab?.id !== run.tabId) return;
   if (message?.hw === "stop_from_page") stop();
-  if (message?.hw === "touched" && ["reading", "thinking", "acting"].includes(run.status)) run.touched = true;
+  if (message?.hw === "resume_from_page" && run.status === "paused") resume();
+  if (message?.hw === "touched" && ["reading", "thinking", "acting"].includes(run.status)) {
+    // Shown at once; the loop stops at its next check (it never starts a new step while this is set).
+    run.touched = true;
+    set({ status: "paused", pauseWhy: "You took over the page, so Hushwork paused. Press Resume when you want it to carry on: it will look at the page again first.", tookOver: true });
+    showFrame(run.tabId, true, "", true);
+  }
 });
 
 // If Chrome restarted this worker in the middle of a task, the task cannot go on: say so instead of pretending.

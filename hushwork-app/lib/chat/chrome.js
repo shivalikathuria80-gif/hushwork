@@ -85,7 +85,7 @@ export async function runInChrome({ task, url }, ask, signal, onState) {
         finish({ text: `The Chrome job needs an answer from the person and was stopped: "${run.question}". Ask the person, then run use_chrome again with the answer in the task.\nSteps so far:\n${steps(run)}`, failed: true });
       } else if ((run.status === "site" || run.status === "paused") && told !== `${run.status}${run.steps.length}`) {
         told = `${run.status}${run.steps.length}`;
-        await ask({ kind: "ask", title: run.status === "site" ? `Allow Hushwork on ${host(run.site)} in Chrome` : "The Chrome job is paused", body: run.status === "site" ? "Chrome asks you once per site, and only from the extension. Click the Hushwork button in Chrome's toolbar and press Allow on this site. Press Yes here once you have." : `${run.pauseWhy}\n\nPress Yes to go on, or No to stop the job.` }).then((yes) => {
+        await ask({ kind: "ask", title: run.status === "site" ? `Allow Hushwork on ${host(run.site)} in Chrome` : "The Chrome job is paused", body: run.status === "site" ? "Chrome asks you once per site, and only from the extension. Click the Hushwork button in Chrome's toolbar and press Allow on this site. Press Yes here once you have." : `${run.pauseWhy}\n\nPress Yes to resume (Hushwork looks at the page again first), or No to stop the job.` }).then((yes) => {
           if (signal?.aborted) return;
           port.postMessage(yes ? { type: "continue", runId } : { type: "stop" });
         });

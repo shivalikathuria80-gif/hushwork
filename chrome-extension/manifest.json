@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Hushwork for Chrome",
   "short_name": "Hushwork",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Let your Hushwork agent read pages, click, type and move between tabs in your own Chrome. It asks before anything is sent, bought, posted or deleted.",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnjdgPUYtaGLrxUsFfR/1h5AhfF8i26K94e8cAuxjJ7mfpF1O8oOd0hXpj64LJw4cdFWOaG1FGk92ZH+yjhOssj1opq/rPPb5siI+7BWkYSdXuHOZ6J4pPRzhaiPoqdry9tiFIiFPFLC9YYa3+0Ty/fDaMfjagjSUi8vMXKKAAhfSV3PzAk0FBgWkqOrbWARDXGfFBq4jJCEyLxmLOswg4NGcPaqtKGv5udRCc3o1Djhe/OSoOyUlyDOAi7mSZchHTQsFPmYZZTOiP6vQN75WgjTqzjAHPZ9MDIYPoi80FcJ7Srp6NpicALVeEdSvyRSePMHN4Ll92tf6zAy/w4mA8wIDAQAB",
