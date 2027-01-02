@@ -72,6 +72,7 @@ function mailItems(mails, now) {
     if (seen.important && seen.person) { score += 12; reasons.push("marked important"); }
     if (seen.asks) { score += 16; reasons.push("asks something"); }
     if (seen.thread && seen.person) { score += 6; reasons.push("ongoing conversation"); }
+    if (seen.person && !seen.asks && /\b(thanks|thank you|got (it|them)|noted|fyi|received)\b/i.test(String(mail?.subject ?? ""))) { score -= 30; reasons.push("looks like no reply is needed"); }
     if (age < 24 * HOUR) score += 14; else if (age < RADAR.freshHours * HOUR) score += 6; else score -= 20;
     return { app: "Gmail", kind: "mail", at, title: flat(mail?.subject || "(no subject)", 90), who: senderName(mail), score, reasons, machine: !seen.person, fresh: age < RADAR.freshHours * HOUR };
   });
@@ -179,7 +180,8 @@ export function buildRadar({ now = Date.now(), mails = null, events = null, work
   // Rank: the score, plus a lift for the busiest apps, so a flood of mail is never buried under one dated task.
   const rank = order.map((app) => app.name);
   const lift = (name) => Math.max(0, 12 - rank.indexOf(name) * 4) + Math.min(10, activity(name));
-  const top = fresh.map((one) => ({ ...one, rank: one.score + lift(one.app) })).sort((a, b) => b.rank - a.rank).slice(0, RADAR.topItems);
+  // Below 25 nothing really waits on the person (a thank-you, a far-off event): it stays out of TOP.
+  const top = fresh.filter((one) => one.score >= 25).map((one) => ({ ...one, rank: one.score + lift(one.app) })).sort((a, b) => b.rank - a.rank).slice(0, RADAR.topItems);
   const old = items.filter((one) => one.old);
   const machine = items.filter((one) => one.kind === "mail" && one.machine);
   const senders = new Map();
