@@ -371,7 +371,7 @@ test("Composio's Gmail and Calendar readers fill only the inputs the tool really
     return answer({ successful: true, data: { items: [{ id: "ev9", created: new Date(NOW).toISOString(), summary: "Demo", start: { date: "2026-11-20" } }] } });
   };
   const mails = await runNewMail({ key: "k", userId: "user-1", app: gmailApp, query: "in:inbox -from:me after:1", fetchImpl });
-  assert.deepEqual(mails, { ok: true, mails: [{ id: "m111111", at: NOW, from: "Ana Lopez", address: "ana@example.com", subject: "Quote please", snippet: "Hi, could you send a quote?" }] });
+  assert.deepEqual(mails, { ok: true, mails: [{ id: "m111111", at: NOW, from: "Ana Lopez", address: "ana@example.com", subject: "Quote please", snippet: "Hi, could you send a quote?", labels: ["INBOX"] }] });
   assert.deepEqual(sent[0][1].arguments, { query: "in:inbox -from:me after:1", max_results: 10, include_payload: false });
   assert.equal(sent[0][1].user_id, "user-1");
   const events = await runNewEvents({ key: "k", userId: "user-1", app: calendarApp, sinceMs: NOW, fetchImpl });

@@ -16,9 +16,9 @@ test("upcoming events: a GET for the next 7 days, soonest first, cut to short pl
     ] }) };
   };
   const result = await fetchUpcomingEvents({ authorization: "Bearer tok", fetchImpl, now: () => Date.parse("2026-10-19T00:00:00Z") });
-  assert.deepEqual(result.events[0], { start: "2026-10-20T09:00:00+05:30", title: "Maths test" });
+  assert.deepEqual(result.events[0], { start: "2026-10-20T09:00:00+05:30", title: "Maths test", end: "" });
   assert.equal(result.events[1].title.length, 100);
-  assert.deepEqual(result.events[2], { start: "", title: "(no title)" });
+  assert.deepEqual(result.events[2], { start: "", title: "(no title)", end: "" });
   assert.equal(seen.init.method, "GET");
   assert.equal(seen.init.headers.authorization, "Bearer tok");
   assert.equal(seen.url.pathname, "/calendar/v3/calendars/primary/events");

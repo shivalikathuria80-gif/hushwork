@@ -30,7 +30,8 @@ const withText = (needle) => files.filter((file) => file.text.includes(needle)).
 const KEY_NAME = "GROQ" + "_API_KEY";
 
 test("the key's name appears in code only in lib/ai/key.js (and docs, the settings example and this test)", () => {
-  const allowed = new Set(["lib/ai/key.js", "lib/secrets.test.js", ".env.example", "README.md"]);
+  // scripts/eval-agent.mjs is a local test script (npm run eval:agent, reads .env.local on the owner's PC); it is never part of the app or the browser.
+  const allowed = new Set(["lib/ai/key.js", "lib/secrets.test.js", ".env.example", "README.md", "scripts/eval-agent.mjs"]);
   const unexpected = withText(KEY_NAME).filter((name) => !allowed.has(name));
   assert.deepEqual(unexpected, []);
   assert.ok(withText(KEY_NAME).includes("lib/ai/key.js"), "key.js reads it");

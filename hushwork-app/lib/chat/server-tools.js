@@ -161,7 +161,7 @@ export async function runServerTool({ name, args, typed = "", approved = false, 
     case "do_in_app": return doInApp(args, who, typed);
     case "scan_apps": {
       const [parts, apps] = await Promise.all([deps.scanApps(who), deps.connectedApps(who)]);
-      const head = `Connected: ${apps.connected.join(", ") || "nothing yet"}. Could be connected on /app/connections: ${apps.more.slice(0, 25).join(", ")}.`;
+      const head = `Connected: ${apps.connected.join(", ") || "nothing yet"}. Others can be connected on /app/connections (${apps.more.slice(0, 6).join(", ")} and more).`;
       return { text: cut(`${head}\n\n${parts.length ? parts.map((part) => `== ${part.name} ==\n${part.text}`).join("\n\n") : "No app returned anything to look at."}`, CHAT_LIMITS.toolChars) };
     }
     case "create_workflow": return createWorkflow(args, who, deps);

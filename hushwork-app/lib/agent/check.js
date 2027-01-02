@@ -5,50 +5,61 @@ import { takeDbSlot } from "@/lib/db-limits";
 import { PAUSED_MESSAGE, isPaused } from "@/lib/app-controls";
 import { googleAuthorization, linearAuthorization } from "@/lib/run-core";
 import { fetchUpcomingEvents } from "@/lib/connectors/google-calendar";
-import { fetchLinearIssues, issueLine } from "@/lib/connectors/linear";
+import { fetchLinearIssues } from "@/lib/connectors/linear";
 import { getComposioKey } from "@/lib/connectors/composio-env";
-import { listConnected, runInbox, runReadTool } from "@/lib/connectors/composio";
+import { listConnected, runInboxRadar, runReadTool } from "@/lib/connectors/composio";
 import { findComposioApp } from "@/lib/connectors/composio-apps";
 import { niceTime } from "@/lib/connectors/time-format";
 import { cleanNotes, hasNewNote, thinkAgent } from "./brain.js";
+import { buildRadar, radarText, workItems } from "./radar.js";
 
 // ONE LOOK by the Hushwork Agent (see brain.js): read every connected app, ask the AI once, save the notes. Used by the clock (with the all-access
 // client) and by the "Look now" button (with the person's own client). Read-only everywhere. Returns { ok, status, notes, fresh } or { ok: false, error }.
 export const AGENT_SETUP = "The agent needs one setup step: run supabase/agent.sql in Supabase.";
 const NO_TABLE = new Set(["42P01", "PGRST205"]);
 
-// The connected apps the agent reads through Composio (each one's read-only list), in this order, at most 3 per look.
-const AGENT_APPS = ["stripeinvoices", "github", "todoist", "hubspot", "jira", "googletasks", "trello", "sentry"];
+// The connected apps the radar reads through Composio (each one's read-only list), in this order, at most 5 per look. An app's `radarArgs` (in the apps
+// list) narrow the answer to what is still open, so an old finished list never fills the room (Google Tasks once sent every task ever made, oldest first).
+const AGENT_APPS = [
+  { id: "googletasks" }, { id: "todoist" }, { id: "jira" }, { id: "github" }, { id: "stripeinvoices" }, { id: "hubspot" }, { id: "trello" }, { id: "sentry" },
+];
+const GMAIL_MISSING = "not connected. Connect Google covers Calendar only; connect Gmail on /app/connections so the agent can read your inbox.";
 
-// What the person's apps show right now: [{ name, text }]. A failing app is left out; it never stops the look.
-export async function gatherData(supabase, userId) {
-  const parts = [];
-  const google = await googleAuthorization(supabase, userId).catch(() => null);
-  if (google) {
-    const events = await fetchUpcomingEvents({ authorization: google }).catch(() => null);
-    if (events?.ok) parts.push({ name: "Calendar, next 7 days", text: events.events.length ? events.events.map((event) => `${event.start}  ${event.title}`).join("\n") : "No events." });
-  }
-  const linear = await linearAuthorization(supabase, userId).catch(() => null);
-  if (linear) {
-    const issues = await fetchLinearIssues({ authorization: linear }).catch(() => null);
-    if (issues?.ok) parts.push({ name: "Linear, open tasks (status, due date, priority)", text: issues.issues.length ? issues.issues.map(issueLine).join("\n") : "No open tasks." });
-  }
+// What the person's apps show right now, ranked (lib/agent/radar.js). A failing app never stops the look: it is named in `failed`, so the agent can say so.
+export async function gatherRadar(supabase, userId, now = Date.now()) {
+  const input = { now, work: [], raw: [], failed: [] };
   const key = getComposioKey();
+  const [google, linear, listed] = await Promise.all([
+    googleAuthorization(supabase, userId).catch(() => null),
+    linearAuthorization(supabase, userId).catch(() => null),
+    key ? listConnected({ key, userId }).catch(() => null) : null,
+  ]);
+  const toolkits = new Set(listed && !listed.error ? listed.accounts.map((account) => account.toolkit) : []);
+  const jobs = [];
+  if (google) jobs.push(fetchUpcomingEvents({ authorization: google }).catch(() => null).then((events) => { if (events?.ok) input.events = events.events; else input.failed.push({ app: "Google Calendar", why: events?.error ?? "could not be read just now" }); }));
+  if (linear) jobs.push(fetchLinearIssues({ authorization: linear }).catch(() => null).then((issues) => { if (issues?.ok) input.linear = issues.issues; else input.failed.push({ app: "Linear", why: issues?.error ?? "could not be read just now" }); }));
+  if (key && toolkits.has("gmail")) {
+    // Through the person's Composio Gmail sign-in: senders, subjects and labels go to the AI, never the text of an email.
+    jobs.push(runInboxRadar({ key, userId }).catch(() => null).then((inbox) => { if (inbox?.ok) input.mails = inbox.mails; else input.failed.push({ app: "Gmail", why: inbox?.error ?? "could not be read just now" }); }));
+  } else input.failed.push({ app: "Gmail", why: GMAIL_MISSING });
   if (key) {
-    const listed = await listConnected({ key, userId }).catch(() => null);
-    const toolkits = new Set(listed && !listed.error ? listed.accounts.map((account) => account.toolkit) : []);
-    if (toolkits.has("gmail")) {
-      // The inbox comes through the person's Composio Gmail sign-in: senders and subjects only, never the text of an email.
-      const inbox = await runInbox({ key, userId }).catch(() => null);
-      if (inbox?.ok) parts.push({ name: "Gmail inbox, newest (sender and subject only)", text: inbox.mails.length ? inbox.mails.map((mail) => `${mail.time}  ${mail.from}: ${mail.subject}`).join("\n") : "The inbox is empty." });
-    }
-    const apps = AGENT_APPS.map(findComposioApp).filter((app) => app && toolkits.has(app.toolkit)).slice(0, 3);
+    const apps = AGENT_APPS.map((one) => findComposioApp(one.id)).filter((app) => app && toolkits.has(app.toolkit)).slice(0, 5);
     for (const app of apps) {
-      const answer = await runReadTool({ key, userId, app }).catch(() => null);
-      if (answer?.ok) parts.push({ name: app.name, text: answer.text });
+      jobs.push(runReadTool({ key, userId, app, narrow: true, withData: true }).catch(() => null).then((answer) => {
+        if (!answer?.ok) { input.failed.push({ app: app.name, why: answer?.error ?? "could not be read just now" }); return; }
+        if (workItems(app.name, answer.data).length) input.work.push({ app: app.name, data: answer.data });
+        else input.raw.push({ name: app.name, text: answer.text });
+      }));
     }
   }
-  return parts;
+  await Promise.all(jobs);
+  return buildRadar(input);
+}
+
+// The same look as parts [{ name, text }], for the chat's scan_apps and the old agent look.
+export async function gatherData(supabase, userId) {
+  const radar = await gatherRadar(supabase, userId);
+  return radar.apps.length || radar.raw.length || radar.failed.length ? [{ name: "Radar", text: radarText(radar) }] : [];
 }
 
 const save = (supabase, userId, values) => supabase.from("agent_state").update({ ...values, updated_at: new Date().toISOString() }).eq("user_id", userId);

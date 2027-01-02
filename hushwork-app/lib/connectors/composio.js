@@ -167,8 +167,12 @@ export async function disconnect({ key, userId, app, fetchImpl }) {
 
 // Runs the app's ONE read-only tool for this person, with nothing to fill in. Returns { ok: true, text } (the answer as plain text,
 // cut to 1500 characters) or { ok: false, error }.
-export async function runReadTool({ key, userId, app, fetchImpl }) {
-  const ran = await call(key, "POST", `/tools/execute/${app.tool}`, { body: { user_id: userId, arguments: {} }, fetchImpl, notFound: COMPOSIO_FAILED.notConnected });
+// `narrow`: fill in the app's own fixed `radarArgs` from the apps list (Google Tasks: open tasks only); nothing from the AI or the page is ever filled in.
+// `withData`: also return the answer itself, for lib/agent/radar.js.
+export async function runReadTool({ key, userId, app, narrow = false, withData = false, fetchImpl }) {
+  const body = { user_id: userId, arguments: {} };
+  if (narrow && app.radarArgs) body.arguments = { ...app.radarArgs };
+  const ran = await call(key, "POST", `/tools/execute/${app.tool}`, { body, fetchImpl, notFound: COMPOSIO_FAILED.notConnected });
   if (ran.error) return { ok: false, error: ran.error, status: ran.status, said: ran.said };
   if (ran.body?.successful !== true) {
     const said = cleanSaid(ran.body?.error, key);
@@ -181,7 +185,7 @@ export async function runReadTool({ key, userId, app, fetchImpl }) {
     return { ok: false, error: COMPOSIO_FAILED.failed };
   }
   const answer = flat(text, 1500);
-  return { ok: true, text: answer && answer !== "null" ? answer : "(nothing found)" };
+  return { ok: true, text: answer && answer !== "null" ? answer : "(nothing found)", ...(withData ? { data: ran.body.data ?? null } : {}) };
 }
 
 // ---- Slack: the latest messages of ONE channel -------------------------------------------------------------------------------------------------------------------
@@ -279,6 +283,7 @@ export function mailMessages(data) {
       subject: flat(firstText(item, ["subject"]) || (typeof item.preview?.subject === "string" ? item.preview.subject : "") || header("subject"), 100),
       time: mailTime(item.messageTimestamp ?? item.internalDate ?? item.internal_date ?? item.date ?? header("date")),
       sent: labelsOf(item).includes("SENT"),
+      labels: labelsOf(item).slice(0, 12),
     });
   });
   return found.map((one, index) => ({ ...one, index })).sort((a, b) => (Number.isFinite(a.time) && Number.isFinite(b.time) ? a.time - b.time : a.index - b.index));
@@ -456,13 +461,13 @@ async function toolInputs(key, tool, fetchImpl) {
 const fitsInputs = (inputs, filled) => [...inputs.required].every((name) => filled.includes(name) || name === "user_id");
 
 // Returns { ok: true, mails: [{ id, at, from, address, subject, snippet }] } or { ok: false, error, said }.
-export async function runNewMail({ key, userId, app, query, fetchImpl }) {
+export async function runNewMail({ key, userId, app, query, max = 10, fetchImpl }) {
   const inputs = await toolInputs(key, app.tool, fetchImpl);
   if (inputs.error) return { ok: false, error: inputs.error, said: inputs.said };
   const queryName = QUERY_INPUTS.find((name) => inputs.names.has(name));
   const maxName = MAX_INPUTS.find((name) => inputs.names.has(name));
   if (!queryName || !fitsInputs(inputs, [queryName, maxName])) return { ok: false, error: COMPOSIO_FAILED.cannotFill };
-  const found = await executeTool({ key, userId, tool: app.tool, args: { [queryName]: String(query).slice(0, 300), ...(maxName ? { [maxName]: 10 } : {}), ...(inputs.names.has("include_payload") ? { include_payload: false } : {}) }, fetchImpl });
+  const found = await executeTool({ key, userId, tool: app.tool, args: { [queryName]: String(query).slice(0, 300), ...(maxName ? { [maxName]: Math.min(50, Math.max(1, max)) } : {}), ...(inputs.names.has("include_payload") ? { include_payload: false } : {}), ...(max > 10 && inputs.names.has("verbose") ? { verbose: false } : {}) }, fetchImpl });
   if (!found.ok) return found;
   const snippets = new Map();
   walkAnswer(found.data, (item) => {
@@ -474,7 +479,7 @@ export async function runNewMail({ key, userId, app, query, fetchImpl }) {
     id: one.id, at: one.time,
     from: one.from.replace(/\s*<[^>]*>\s*$/, "").replace(/^"|"$/g, "").trim() || one.from || "(unknown sender)",
     address: one.from.match(/<([^<>\s]{3,120})>/)?.[1] ?? (/^[^\s<>@]+@[^\s<>@]+$/.test(one.from) ? one.from : ""),
-    subject: one.subject || "(no subject)", snippet: snippets.get(one.id) ?? "",
+    subject: one.subject || "(no subject)", snippet: snippets.get(one.id) ?? "", labels: one.labels ?? [],
   }));
   return { ok: true, mails };
 }
@@ -526,6 +531,17 @@ export async function runInbox({ key, userId, withText = false, fetchImpl }) {
   if (!read.ok) return { ok: false, error: read.error === COMPOSIO_FAILED.notConnected || String(read.error).startsWith(COMPOSIO_FAILED.notConnected) ? INBOX_NEEDS : read.error };
   const newest = [...read.mails].sort((a, b) => (Number.isFinite(b.at) ? b.at : 0) - (Number.isFinite(a.at) ? a.at : 0)).slice(0, withText ? 5 : 10);
   return { ok: true, mails: newest.map((mail) => ({ time: Number.isFinite(mail.at) ? niceTime(mail.at) : "", from: mail.from, subject: mail.subject, ...(withText ? { text: mail.snippet } : {}) })) };
+}
+
+// The inbox for the proactive agent's radar (lib/agent/radar.js): up to 40 emails of the last 3 days, with Gmail's labels (UNREAD, IMPORTANT,
+// CATEGORY_PROMOTIONS...) so machine mail can be told from people. Gmail's preview words stay on our server: the radar uses them to see a question, and only
+// the sender and subject go on to the AI. Returns { ok: true, mails: [{ at, from, address, subject, snippet, labels }] } or { ok: false, error }.
+export async function runInboxRadar({ key, userId, fetchImpl }) {
+  const app = COMPOSIO_APPS.find((one) => one.id === "gmailsearch");
+  if (!key || !app) return { ok: false, error: INBOX_NEEDS };
+  const read = await runNewMail({ key, userId, app, query: "in:inbox newer_than:3d", max: 40, fetchImpl });
+  if (!read.ok) return { ok: false, error: read.error === COMPOSIO_FAILED.notConnected || String(read.error).startsWith(COMPOSIO_FAILED.notConnected) ? INBOX_NEEDS : read.error };
+  return { ok: true, mails: read.mails.map(({ at, from, address, subject, snippet, labels }) => ({ at, from, address, subject, snippet, labels })) };
 }
 
 // The files in an answer, found by their shape (an id, a name and a mimeType). Newest first, at most 10: [{ time, kind, name }].

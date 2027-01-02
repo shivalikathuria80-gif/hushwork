@@ -12,7 +12,8 @@
     "clock": "node --env-file=.env.local scripts/clock.mjs",
     "check:privacy": "node --env-file=.env.local scripts/two-account-check.mjs",
     "make:sculpture": "node scripts/make-sculpture.mjs",
-    "vapid": "node scripts/make-vapid.mjs"
+    "vapid": "node scripts/make-vapid.mjs",
+    "eval:agent": "node --env-file-if-exists=.env.local scripts/eval-agent.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

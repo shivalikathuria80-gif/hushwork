@@ -60,7 +60,7 @@ export const COMPOSIO_APPS = [
   { id: "xero", name: "Xero", toolkit: "xero", tool: "XERO_GET_CONTACTS", what: "your contacts", about: "Reads your Xero contacts.", unavailable: "Composio cannot lend its sign-in for Xero, so it needs a Xero developer app set up by hand. Not available yet." },
   { id: "mailchimp", name: "Mailchimp", toolkit: "mailchimp", tool: "MAILCHIMP_LIST_CAMPAIGNS", what: "your email campaigns", about: "Lists your Mailchimp campaigns." },
   // Personal
-  { id: "googletasks", name: "Google Tasks", toolkit: "googletasks", tool: "GOOGLETASKS_LIST_ALL_TASKS", what: "your tasks", about: "Reads your Google Tasks." },
+  { id: "googletasks", name: "Google Tasks", toolkit: "googletasks", tool: "GOOGLETASKS_LIST_ALL_TASKS", what: "your tasks", about: "Reads your Google Tasks.", radarArgs: { showCompleted: false, showHidden: false, max_tasks_total: 100 } },
   { id: "trello", name: "Trello", toolkit: "trello", tool: "TRELLO_GET_MEMBERS_ME_BOARDS", what: "your boards", about: "Lists your Trello boards." },
   // Google files made through Composio (tool names checked against docs.composio.dev/toolkits/<toolkit>.md on 2026-10-27). Each is its own sign-in at Composio,
   // separate from "Connect Google" (which only reads). The lookup only lists names; the create action is in composio-actions.js and waits for Approve.

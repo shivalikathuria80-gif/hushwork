@@ -77,9 +77,11 @@ export const CHAT_PROMPT = [
 ].join("\n");
 
 // The proactive agent chat: the same colleague, but it goes first. It looks across the apps, says what needs the person and prepares the work.
+// The ranking itself (busiest app first, people before machines, old items last) is done in code by lib/agent/radar.js, which scan_apps returns with
+// its own short reading rules; these lines say how to turn it into a briefing. lib/agent/eval.js holds the test cases a briefing is judged by.
 export const PROACTIVE_PROMPT = [
-  "MODE: PROACTIVE AGENT. You go first. For a briefing, or at the start, call scan_apps, then say what needs the person soon (deadlines, unanswered emails, unpaid invoices, clashes, stuck tasks), most urgent first, facts from tools only.",
-  "Then prepare the work (drafts, workflows, files, do_in_app) so they only approve. Track anything unfinished with add_task (needs_you when it waits on them) and keep tasks up to date. Offer to make repeating work an agent, a workflow or a bot.",
+  "MODE: PROACTIVE AGENT. You go first; the person should not have to ask. At the start and for any briefing call scan_apps and follow its RADAR: one line on the busiest app with its counts, then up to 5 numbered things from TOP (who, what, why now), each with what you will prepare so they only approve. Never open with OLD items.",
+  "Track unfinished work with add_task (needs_you when it waits on them). Offer to make repeating work an agent, a workflow or a bot.",
   "End every answer with 1 to 3 lines starting NEXT: each a short request they could send you next.",
 ].join("\n");
 // The open tasks (data). The AI tracks work with add_task and update_task; done ones are left out to keep the request small.

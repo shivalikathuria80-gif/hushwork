@@ -210,6 +210,24 @@ export default function Chat({ userId, aiName = "" }) {
     return () => { clearTimeout(timer); window.removeEventListener("hw:new-workflow", start); };
   }, []);
   useEffect(() => { if (messages.length || card) window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }); }, [messages.length, card]);
+  // The agent goes first: the first time the Agent channel opens on a new day, it briefs the person by itself (once a day, one look at the apps).
+  // It can be switched off; the choice is kept in this browser.
+  const briefKey = `hushwork-brief-${userId}`;
+  const [dailyBrief, setDailyBrief] = useState(true);
+  useEffect(() => { // read after the first paint, like the other browser-only settings here
+    const timer = setTimeout(() => { try { setDailyBrief(localStorage.getItem(briefKey) !== "off"); } catch { /* private window */ } });
+    return () => clearTimeout(timer);
+  }, [briefKey]);
+  useEffect(() => {
+    if (!chat?.main || busy || card) return;
+    let last = null;
+    try { last = localStorage.getItem(briefKey); } catch { return; }
+    const today = new Date().toLocaleDateString("en-CA");
+    if (last === "off" || last === today) return;
+    try { localStorage.setItem(briefKey, today); } catch { return; }
+    work.send(BRIEF);
+  }, [chat?.main, chat?.id, busy, card, briefKey, work]);
+  const toggleBrief = () => { const next = !dailyBrief; setDailyBrief(next); try { localStorage.setItem(briefKey, next ? "" : "off"); } catch { /* private window */ } };
 
   async function submit(event) {
     event?.preventDefault();
@@ -273,6 +291,7 @@ export default function Chat({ userId, aiName = "" }) {
               <p className="mt-8 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm text-mute">
                 <Link href="/app/connections" className="font-medium text-accent-text hover:underline">Connect more apps</Link>
                 <Link href="/app/workflows" className="font-medium text-accent-text hover:underline">Your saved workflows</Link>
+                <button type="button" onClick={toggleBrief} className="font-medium text-accent-text hover:underline">{dailyBrief ? "Daily brief: on" : "Daily brief: off"}</button>
               </p>
             </div>
           ) : messages.length === 0 ? (

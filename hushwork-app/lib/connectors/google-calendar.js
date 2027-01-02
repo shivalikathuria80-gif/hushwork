@@ -24,7 +24,7 @@ export async function fetchUpcomingEvents({ authorization, fetchImpl = fetch, no
   url.searchParams.set("singleEvents", "true");
   url.searchParams.set("orderBy", "startTime");
   url.searchParams.set("maxResults", "10");
-  url.searchParams.set("fields", "items(summary,start)");
+  url.searchParams.set("fields", "items(summary,start,end)");
   try {
     const response = await fetchImpl(url.toString(), { method: "GET", headers: { authorization }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (response.status === 401 || response.status === 403) return { ok: false, error: CALENDAR_FAILED.auth };
@@ -32,7 +32,7 @@ export async function fetchUpcomingEvents({ authorization, fetchImpl = fetch, no
     if (!response.ok) return { ok: false, error: CALENDAR_FAILED.network };
     const body = await response.json();
     if (!Array.isArray(body?.items)) return { ok: false, error: CALENDAR_FAILED.network };
-    return { ok: true, events: body.items.slice(0, 10).map((item) => ({ start: text(item?.start?.dateTime ?? item?.start?.date, 30), title: text(item?.summary, 100) || "(no title)" })) };
+    return { ok: true, events: body.items.slice(0, 10).map((item) => ({ start: text(item?.start?.dateTime ?? item?.start?.date, 30), title: text(item?.summary, 100) || "(no title)", end: text(item?.end?.dateTime ?? item?.end?.date, 30) })) };
   } catch {
     return { ok: false, error: CALENDAR_FAILED.network };
   }
